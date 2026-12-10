@@ -38,6 +38,10 @@ jobs:
       - name: Install dependencies
         run: |
           brew install itk fftw spdlog fmt nlohmann-json googletest expat qtwebsockets openssl@3
+          if brew list --versions openssl@4 > /dev/null; then
+            brew unlink openssl@4
+          fi
+          brew link --force --overwrite openssl@3
 
       # ---------------------------------------------------------------
       # 2b. Fix SDK paths (prevent SDK version mixing)
@@ -92,11 +96,7 @@ jobs:
                 -DPACS_BUILD_EXAMPLES=OFF \
                 -DPACS_BUILD_BENCHMARKS=OFF \
                 -DPACS_BUILD_SAMPLES=OFF \
-                -DPACS_WARNINGS_AS_ERRORS=OFF \
-                -DPACS_WITH_TLS=OFF \
-                -DPACS_WITH_OPENSSL=OFF \
-                -DKCENON_NETWORK_ENABLE_TLS=OFF \
-                -DKCENON_NETWORK_STRICT_DEPS=OFF
+                -DPACS_WARNINGS_AS_ERRORS=OFF
           cmake --build "$GITHUB_WORKSPACE/../pacs_system/build" \
                 --config $BUILD_TYPE \
                 -j $(sysctl -n hw.ncpu)
