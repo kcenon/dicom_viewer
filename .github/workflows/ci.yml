@@ -96,7 +96,9 @@ jobs:
                 -DPACS_BUILD_EXAMPLES=OFF \
                 -DPACS_BUILD_BENCHMARKS=OFF \
                 -DPACS_BUILD_SAMPLES=OFF \
-                -DPACS_WARNINGS_AS_ERRORS=OFF
+                -DPACS_WARNINGS_AS_ERRORS=OFF \
+                -DKCENON_NETWORK_ENABLE_TLS=OFF \
+                -DKCENON_NETWORK_STRICT_DEPS=OFF
           cmake --build "$GITHUB_WORKSPACE/../pacs_system/build" \
                 --config $BUILD_TYPE \
                 -j $(sysctl -n hw.ncpu)
