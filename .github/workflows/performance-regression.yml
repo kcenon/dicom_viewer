@@ -27,7 +27,7 @@ jobs:
       timeout-minutes: 60
       comment-title: 'dicom_viewer Performance A/B Report'
       setup-cmd: |
-        brew install itk fftw spdlog fmt nlohmann-json googletest expat qtwebsockets openssl@3
+        brew install itk fftw spdlog fmt nlohmann-json googletest expat qtwebsockets openssl@3 utf8cpp
         if brew list --versions openssl@4 > /dev/null; then
           brew unlink openssl@4
         fi

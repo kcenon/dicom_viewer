@@ -37,7 +37,7 @@ jobs:
       # ---------------------------------------------------------------
       - name: Install dependencies
         run: |
-          brew install itk fftw spdlog fmt nlohmann-json googletest expat qtwebsockets openssl@3
+          brew install itk fftw spdlog fmt nlohmann-json googletest expat qtwebsockets openssl@3 utf8cpp
           if brew list --versions openssl@4 > /dev/null; then
             brew unlink openssl@4
           fi
