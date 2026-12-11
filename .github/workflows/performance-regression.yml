@@ -1,0 +1,83 @@
+name: Performance Regression
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'include/**'
+      - 'src/**'
+      - 'tests/**'
+      - 'benchmarks/**'
+      - 'CMakeLists.txt'
+      - '.github/workflows/performance-regression.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  performance-regression:
+    uses: kcenon/common_system/.github/workflows/reusable-perf-regression.yml@main
+    with:
+      runner: 'macos-15'
+      apt-packages: ''
+      repetitions: 3
+      threshold-pct: 15
+      timeout-minutes: 60
+      comment-title: 'dicom_viewer Performance A/B Report'
+      setup-cmd: |
+        brew install itk fftw spdlog fmt nlohmann-json googletest expat qtwebsockets openssl@3 utf8cpp
+        if brew list --versions openssl@4 > /dev/null; then
+          brew unlink openssl@4
+        fi
+        brew link --force --overwrite openssl@3
+        CURRENT_SDK=$(xcrun --show-sdk-path)
+        for sdk in /Library/Developer/CommandLineTools/SDKs/MacOSX*.sdk; do
+          if [ -d "$sdk" ] && [ "$sdk" != "$CURRENT_SDK" ]; then
+            sudo rm -rf "$sdk"
+            sudo ln -s "$CURRENT_SDK" "$sdk"
+          fi
+        done
+        cd "$WORKSPACE_ROOT"
+        for dep in common_system container_system thread_system logger_system network_system pacs_system; do
+          [ -d "$dep" ] || git clone --depth 1 "https://github.com/kcenon/${dep}.git"
+        done
+        cmake -S "$WORKSPACE_ROOT/pacs_system" \
+          -B "$WORKSPACE_ROOT/pacs_system/build" \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)" \
+          -DPACS_BUILD_TESTS=OFF \
+          -DPACS_BUILD_EXAMPLES=OFF \
+          -DPACS_BUILD_BENCHMARKS=OFF \
+          -DPACS_BUILD_SAMPLES=OFF \
+          -DPACS_WARNINGS_AS_ERRORS=OFF \
+          -DKCENON_NETWORK_ENABLE_TLS=OFF \
+          -DKCENON_NETWORK_STRICT_DEPS=OFF
+        cmake --build "$WORKSPACE_ROOT/pacs_system/build" --config Release -j "$(sysctl -n hw.ncpu)"
+      build-cmd: |
+        cmake -B "$BUILD_DIR" \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_OSX_SYSROOT="$(xcrun --show-sdk-path)" \
+          -DCMAKE_PREFIX_PATH="/opt/homebrew;/opt/homebrew/opt/expat" \
+          -DCMAKE_FIND_FRAMEWORK=LAST \
+          -DBUILD_TESTS=ON
+        cmake --build "$BUILD_DIR" --config Release -j "$(sysctl -n hw.ncpu)"
+      run-cmd: |
+        JUNIT="$BUILD_DIR/benchmark-test-results.xml"
+        rm -f "$JUNIT"
+        ctest --test-dir "$BUILD_DIR" --output-on-failure --timeout 120 \
+          -R "[Bb]enchmark" --output-junit "$JUNIT" -j 1 || true
+        python3 - "$JUNIT" "$PERF_OUT" << 'PY'
+        import json, sys, xml.etree.ElementTree as ET
+        benches = []
+        try:
+            root = ET.parse(sys.argv[1]).getroot()
+            for tc in root.iter("testcase"):
+                name = tc.attrib.get("name", "unknown")
+                t = float(tc.attrib.get("time", "0"))
+                benches.append({"name": name, "real_time": t * 1000.0, "time_unit": "ms"})
+        except Exception:
+            pass
+        open(sys.argv[2], "w", encoding="utf-8").write(json.dumps({"benchmarks": benches}, indent=2) + "\n")
+        PY

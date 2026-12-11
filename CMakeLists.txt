@@ -153,9 +153,9 @@ if(EXISTS "${PACS_SYSTEM_ROOT}" AND EXISTS "${PACS_SYSTEM_BUILD_DIR}/lib")
 
     # Find dependency libraries from pacs_system
     find_library(CONTAINER_SYSTEM_LIB container_system HINTS ${PACS_SYSTEM_LIB_DIR})
-    find_library(NETWORK_SYSTEM_LIB NetworkSystem HINTS ${PACS_SYSTEM_LIB_DIR})
-    find_library(LOGGER_SYSTEM_LIB LoggerSystem HINTS ${PACS_SYSTEM_LIB_DIR})
-    find_library(THREAD_BASE_LIB thread_base HINTS ${PACS_SYSTEM_LIB_DIR})
+    find_library(NETWORK_SYSTEM_LIB NAMES network_system NetworkSystem HINTS ${PACS_SYSTEM_LIB_DIR} ${PACS_SYSTEM_BUILD_DIR}/network_system_build ${PACS_SYSTEM_BUILD_DIR}/network_system_build/lib)
+    find_library(LOGGER_SYSTEM_LIB NAMES logger_system LoggerSystem HINTS ${PACS_SYSTEM_LIB_DIR} ${PACS_SYSTEM_BUILD_DIR}/logger_system_build/lib)
+    find_library(THREAD_BASE_LIB NAMES thread_system ThreadSystem thread_base HINTS ${PACS_SYSTEM_LIB_DIR} ${PACS_SYSTEM_BUILD_DIR}/thread_system_build/lib ${PACS_SYSTEM_BUILD_DIR}/thread_system_build)
     find_library(DATABASE_LIB database HINTS ${PACS_SYSTEM_LIB_DIR})
     find_library(UTILITIES_LIB utilities HINTS ${PACS_SYSTEM_LIB_DIR})
     find_library(MONITORING_SYSTEM_LIB monitoring_system HINTS ${PACS_SYSTEM_LIB_DIR})
@@ -402,6 +402,37 @@ if(EXISTS "${PACS_SYSTEM_ROOT}" AND EXISTS "${PACS_SYSTEM_BUILD_DIR}/lib")
             set_target_properties(pacs::network_system PROPERTIES
                 IMPORTED_LOCATION "${NETWORK_SYSTEM_LIB}"
             )
+        else()
+            set(_kcenon_net_libs "")
+            foreach(_nlib
+                kcenon_network_facade
+                kcenon_network_http3
+                kcenon_network_quic
+                kcenon_network_grpc
+                kcenon_network_http2
+                kcenon_network_dtls
+                kcenon_network_ws
+                kcenon_network_http
+                kcenon_network_tls
+                kcenon_network
+                kcenon_network_integration
+                kcenon_network_backend_os
+                kcenon_network_core)
+                find_library(_found_${_nlib} ${_nlib} HINTS
+                    ${PACS_SYSTEM_LIB_DIR}
+                    ${PACS_SYSTEM_BUILD_DIR}/network_system_build
+                    ${PACS_SYSTEM_BUILD_DIR}/network_system_build/lib)
+                if(_found_${_nlib})
+                    list(APPEND _kcenon_net_libs "${_found_${_nlib}}")
+                endif()
+            endforeach()
+            if(_kcenon_net_libs)
+                add_library(pacs::network_system INTERFACE IMPORTED)
+                set_target_properties(pacs::network_system PROPERTIES
+                    INTERFACE_LINK_LIBRARIES "${_kcenon_net_libs}"
+                )
+                message(STATUS "  - network_system (v1.0.0 modular): ${_kcenon_net_libs}")
+            endif()
         endif()
 
         if(LOGGER_SYSTEM_LIB)
