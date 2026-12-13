@@ -347,11 +347,12 @@ ZipArchive::readFromMemory(std::span<const uint8_t> data) {
             reinterpret_cast<const char*>(data.data() + offset + 46),
             nameLen);
 
-        // Reject empty, NUL-containing, absolute, traversal, or duplicate entry names
+        // Reject empty, NUL-containing, absolute, drive-prefixed, traversal, or duplicate entry names
         if (name.empty()
             || name.find('\0') != std::string::npos
             || name.front() == '/'
             || name.front() == '\\'
+            || (name.size() >= 2 && name[1] == ':')
             || archive.entries_.contains(name)) {
             return std::unexpected(ZipError::InvalidArchive);
         }
@@ -386,6 +387,13 @@ ZipArchive::readFromMemory(std::span<const uint8_t> data) {
         const size_t localHeaderSize =
             30ULL + static_cast<size_t>(localNameLen) + static_cast<size_t>(localExtraLen);
         if (data.size() - localOffset < localHeaderSize) {
+            return std::unexpected(ZipError::InvalidArchive);
+        }
+        // Verify local file header name matches central directory entry name
+        std::string_view localName(
+            reinterpret_cast<const char*>(data.data() + localOffset + 30),
+            localNameLen);
+        if (localName != name) {
             return std::unexpected(ZipError::InvalidArchive);
         }
 
