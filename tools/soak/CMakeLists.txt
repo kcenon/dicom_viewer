@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(dicom_viewer_headless_soak LANGUAGES CXX)
+project(dicom_viewer_headless_soak LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
