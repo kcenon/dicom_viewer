@@ -136,7 +136,11 @@ parseNRRDHeader(const std::vector<uint8_t>& data) {
         if (key == "type") {
             hdr.type = value;
         } else if (key == "dimension") {
-            hdr.dimension = std::stoi(value);
+            try {
+                hdr.dimension = std::stoi(value);
+            } catch (...) {
+                return std::unexpected(ProjectError::InvalidFormat);
+            }
         } else if (key == "sizes") {
             std::istringstream ss(value);
             int s;
@@ -160,7 +164,7 @@ parseNRRDHeader(const std::vector<uint8_t>& data) {
             // Parse "(x,y,z)" format
             auto start = value.find('(');
             auto end = value.find(')');
-            if (start != std::string::npos && end != std::string::npos) {
+            if (start != std::string::npos && end != std::string::npos && end > start) {
                 std::string coords = value.substr(start + 1, end - start - 1);
                 std::istringstream ss(coords);
                 char comma;
@@ -216,13 +220,21 @@ DataSerializer::nrrdToScalarImage(const std::vector<uint8_t>& data) {
     if (hdr.type != "float" || hdr.dimension != 3 || hdr.sizes.size() != 3) {
         return std::unexpected(ProjectError::InvalidFormat);
     }
-
-    size_t numVoxels = static_cast<size_t>(hdr.sizes[0])
-                       * hdr.sizes[1] * hdr.sizes[2];
-    size_t expectedBytes = numVoxels * sizeof(float);
-    if (data.size() < hdr.dataOffset + expectedBytes) {
+    if (hdr.sizes[0] <= 0 || hdr.sizes[1] <= 0 || hdr.sizes[2] <= 0) {
         return std::unexpected(ProjectError::InvalidFormat);
     }
+
+    const size_t availableBytes = data.size() - hdr.dataOffset;
+    const size_t nx = static_cast<size_t>(hdr.sizes[0]);
+    const size_t ny = static_cast<size_t>(hdr.sizes[1]);
+    const size_t nz = static_cast<size_t>(hdr.sizes[2]);
+    if (nx > availableBytes / sizeof(float)
+        || ny > (availableBytes / sizeof(float)) / nx
+        || nz > (availableBytes / sizeof(float)) / (nx * ny)) {
+        return std::unexpected(ProjectError::InvalidFormat);
+    }
+    size_t numVoxels = nx * ny * nz;
+    size_t expectedBytes = numVoxels * sizeof(float);
 
     auto image = FloatImage3D::New();
     FloatImage3D::RegionType region;
@@ -291,12 +303,23 @@ DataSerializer::nrrdToVectorImage(const std::vector<uint8_t>& data) {
 
     int numComponents = hdr.sizes[0];
     int nx = hdr.sizes[1], ny = hdr.sizes[2], nz = hdr.sizes[3];
-    size_t numVoxels = static_cast<size_t>(nx) * ny * nz;
-    size_t expectedBytes = numVoxels * numComponents * sizeof(float);
-
-    if (data.size() < hdr.dataOffset + expectedBytes) {
+    if (numComponents <= 0 || nx <= 0 || ny <= 0 || nz <= 0) {
         return std::unexpected(ProjectError::InvalidFormat);
     }
+
+    const size_t availableFloats = (data.size() - hdr.dataOffset) / sizeof(float);
+    const size_t nc = static_cast<size_t>(numComponents);
+    const size_t sx = static_cast<size_t>(nx);
+    const size_t sy = static_cast<size_t>(ny);
+    const size_t sz_val = static_cast<size_t>(nz);
+    if (nc > availableFloats
+        || sx > availableFloats / nc
+        || sy > availableFloats / (nc * sx)
+        || sz_val > availableFloats / (nc * sx * sy)) {
+        return std::unexpected(ProjectError::InvalidFormat);
+    }
+    size_t numVoxels = sx * sy * sz_val;
+    size_t expectedBytes = numVoxels * nc * sizeof(float);
 
     auto image = VectorImage3D::New();
     VectorImage3D::RegionType region;
@@ -358,13 +381,20 @@ DataSerializer::nrrdToLabelMap(const std::vector<uint8_t>& data) {
         || hdr.dimension != 3 || hdr.sizes.size() != 3) {
         return std::unexpected(ProjectError::InvalidFormat);
     }
-
-    size_t numVoxels = static_cast<size_t>(hdr.sizes[0])
-                       * hdr.sizes[1] * hdr.sizes[2];
-
-    if (data.size() < hdr.dataOffset + numVoxels) {
+    if (hdr.sizes[0] <= 0 || hdr.sizes[1] <= 0 || hdr.sizes[2] <= 0) {
         return std::unexpected(ProjectError::InvalidFormat);
     }
+
+    const size_t availableBytes = data.size() - hdr.dataOffset;
+    const size_t nx = static_cast<size_t>(hdr.sizes[0]);
+    const size_t ny = static_cast<size_t>(hdr.sizes[1]);
+    const size_t nz = static_cast<size_t>(hdr.sizes[2]);
+    if (nx > availableBytes
+        || ny > availableBytes / nx
+        || nz > availableBytes / (nx * ny)) {
+        return std::unexpected(ProjectError::InvalidFormat);
+    }
+    size_t numVoxels = nx * ny * nz;
 
     auto image = LabelMapType::New();
     LabelMapType::RegionType region;

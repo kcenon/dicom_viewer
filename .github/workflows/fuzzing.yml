@@ -1,0 +1,96 @@
+name: Fuzzing
+
+on:
+  schedule:
+    # Weekly staggered schedule (Sunday 13:11 UTC)
+    - cron: '11 13 * * 0'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/fuzzing.yml'
+      - 'fuzz/**'
+      - 'include/core/zip_archive.hpp'
+      - 'src/core/zip_archive.cpp'
+      - 'include/core/data_serializer.hpp'
+      - 'src/core/data_serializer.cpp'
+      - 'include/services/enhanced_dicom/**'
+      - 'src/services/enhanced_dicom/**'
+  workflow_dispatch:
+    inputs:
+      max_total_time:
+        description: 'Per-target fuzzing duration in seconds'
+        required: false
+        default: '300'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    name: libFuzzer (${{ matrix.target }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - fuzz_zip_archive
+          - fuzz_nrrd_serializer
+          - fuzz_enhanced_dicom_parser
+
+    steps:
+      - name: Checkout dicom_viewer
+        uses: actions/checkout@v4
+
+      - name: Checkout common_system headers
+        uses: actions/checkout@v4
+        with:
+          repository: kcenon/common_system
+          path: common_system
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            cmake ninja-build clang-19 \
+            zlib1g-dev nlohmann-json3-dev \
+            libinsighttoolkit5-dev libgdcm-dev libopenmpi-dev
+
+      - name: Configure and build fuzz target
+        run: |
+          cmake -S fuzz -B build-fuzz -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_C_COMPILER=clang-19 \
+            -DCMAKE_CXX_COMPILER=clang++-19
+          cmake --build build-fuzz --target ${{ matrix.target }} --parallel
+
+      - name: Run fuzzer
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            MAX_TIME=20
+          else
+            MAX_TIME="${{ github.event.inputs.max_total_time || '300' }}"
+          fi
+          mkdir -p fuzz_corpus fuzz_artifacts
+          ./build-fuzz/${{ matrix.target }} \
+            fuzz_corpus \
+            -max_total_time="${MAX_TIME}" \
+            -timeout=5 \
+            -rss_limit_mb=2048 \
+            -print_final_stats=1 \
+            -artifact_prefix=fuzz_artifacts/ \
+            2>&1 | tee fuzz_run.log
+
+      - name: Upload crash artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-artifacts-${{ matrix.target }}
+          path: |
+            fuzz_artifacts/
+            fuzz_run.log
+          if-no-files-found: ignore
