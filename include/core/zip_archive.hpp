@@ -44,6 +44,7 @@
 #include <expected>
 #include <filesystem>
 #include <map>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -118,6 +119,14 @@ public:
      */
     [[nodiscard]] static std::expected<ZipArchive, ZipError>
     readFrom(const std::filesystem::path& path);
+
+    /**
+     * @brief Read an archive from an in-memory byte buffer
+     * @param data Raw ZIP archive bytes
+     * @return ZipArchive or ZipError
+     */
+    [[nodiscard]] static std::expected<ZipArchive, ZipError>
+    readFromMemory(std::span<const uint8_t> data);
 
     /**
      * @brief Read a specific entry from the archive

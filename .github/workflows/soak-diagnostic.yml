@@ -1,0 +1,49 @@
+name: Diagnostic Soak Test
+
+on:
+  schedule:
+    # Weekly staggered schedule (Sunday 13:41 UTC)
+    - cron: '41 13 * * 0'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/soak-diagnostic.yml'
+      - 'tools/soak/**'
+      - 'include/core/zip_archive.hpp'
+      - 'src/core/zip_archive.cpp'
+      - 'include/core/data_serializer.hpp'
+      - 'src/core/data_serializer.cpp'
+  workflow_dispatch:
+    inputs:
+      duration_seconds:
+        description: 'Diagnostic soak duration in seconds'
+        required: false
+        default: '1800'
+      shadow_mode:
+        description: 'Shadow mode (report only, do not fail job on leak warnings)'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'schedule' && 'schedule' || 'ci' }}
+  cancel-in-progress: true
+
+jobs:
+  soak-diagnostic:
+    uses: kcenon/common_system/.github/workflows/reusable-soak.yml@main
+    with:
+      apt-packages: 'cmake ninja-build build-essential zlib1g-dev nlohmann-json3-dev libinsighttoolkit5-dev'
+      build-cmd: >-
+        cmake -S tools/soak -B build-soak -G Ninja -DCMAKE_BUILD_TYPE=Release &&
+        cmake --build build-soak --parallel --target headless_serializer_soak
+      target-cmd: './build-soak/headless_serializer_soak'
+      config-path: 'tools/soak/soak-config.json'
+      duration-seconds: ${{ github.event_name == 'pull_request' && 30 || fromJSON(inputs.duration_seconds || '1800') }}
+      warmup-seconds: ${{ github.event_name == 'pull_request' && 5 || 120 }}
+      shadow-mode: ${{ github.event_name == 'pull_request' && false || (inputs.shadow_mode != false) }}
+      timeout-minutes: 90
+      artifact-name: 'dicom-viewer-soak-diagnostic'

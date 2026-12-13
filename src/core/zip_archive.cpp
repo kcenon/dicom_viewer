@@ -46,6 +46,8 @@ constexpr uint16_t kVersionNeeded = 20;        // 2.0
 constexpr uint16_t kVersionMadeBy = 0x031E;    // Unix, version 3.0
 constexpr uint16_t kCompressionDeflate = 8;
 constexpr uint16_t kCompressionStore = 0;
+constexpr size_t kMaxEntryUncompressedSize = 256ULL * 1024 * 1024;  // 256 MiB safety cap
+constexpr size_t kMaxArchiveTotalUncompressedSize = 512ULL * 1024 * 1024;  // 512 MiB safety cap
 
 // Write a little-endian integer to a buffer
 template <typename T>
@@ -103,8 +105,14 @@ deflateData(const std::vector<uint8_t>& input) {
 // Decompress data using zlib inflate
 std::expected<std::vector<uint8_t>, ZipError>
 inflateData(const std::vector<uint8_t>& input, size_t originalSize) {
+    if (originalSize > kMaxEntryUncompressedSize) {
+        return std::unexpected(ZipError::InvalidArchive);
+    }
+    if (originalSize == 0) {
+        return std::vector<uint8_t>{};
+    }
     if (input.empty()) {
-        return std::vector<uint8_t>(originalSize, 0);
+        return std::unexpected(ZipError::DecompressionFailed);
     }
 
     std::vector<uint8_t> output(originalSize);
@@ -272,18 +280,26 @@ ZipArchive::readFrom(const std::filesystem::path& path) {
         return std::unexpected(ZipError::FileReadFailed);
     }
 
+    return readFromMemory(data);
+}
+
+std::expected<ZipArchive, ZipError>
+ZipArchive::readFromMemory(std::span<const uint8_t> data) {
     // Minimum ZIP file size: end of central directory = 22 bytes
     if (data.size() < 22) {
         return std::unexpected(ZipError::InvalidArchive);
     }
 
-    // Find end of central directory record (search backwards)
+    // Find end of central directory record (search backwards, including index 0)
     size_t eocdOffset = 0;
     bool found = false;
-    for (size_t i = data.size() - 22; i > 0; --i) {
+    for (size_t i = data.size() - 22; ; --i) {
         if (readLE<uint32_t>(data.data(), i) == kEndOfCentralDirSignature) {
             eocdOffset = i;
             found = true;
+            break;
+        }
+        if (i == 0) {
             break;
         }
     }
@@ -297,9 +313,10 @@ ZipArchive::readFrom(const std::filesystem::path& path) {
 
     ZipArchive archive;
     size_t offset = centralDirOffset;
+    size_t totalUncompressed = 0;
 
     for (uint16_t i = 0; i < entryCount; ++i) {
-        if (offset + 46 > data.size()) {
+        if (offset > data.size() || data.size() - offset < 46) {
             return std::unexpected(ZipError::InvalidArchive);
         }
 
@@ -316,16 +333,35 @@ ZipArchive::readFrom(const std::filesystem::path& path) {
         uint16_t commentLen = readLE<uint16_t>(data.data(), offset + 32);
         uint32_t localOffset = readLE<uint32_t>(data.data(), offset + 42);
 
-        std::string name(data.begin() + static_cast<ptrdiff_t>(offset + 46),
-                         data.begin() + static_cast<ptrdiff_t>(offset + 46 + nameLen));
+        const size_t entryMetaSize =
+            46ULL + static_cast<size_t>(nameLen) + static_cast<size_t>(extraLen)
+            + static_cast<size_t>(commentLen);
+        if (data.size() - offset < entryMetaSize) {
+            return std::unexpected(ZipError::InvalidArchive);
+        }
 
-        // Read compressed data from local file header
-        size_t localDataStart = localOffset + 30;
+        std::string name(
+            reinterpret_cast<const char*>(data.data() + offset + 46),
+            nameLen);
+
+        // Validate and read compressed data from local file header
+        if (localOffset > data.size() || data.size() - localOffset < 30) {
+            return std::unexpected(ZipError::InvalidArchive);
+        }
+        if (readLE<uint32_t>(data.data(), localOffset) != kLocalFileHeaderSignature) {
+            return std::unexpected(ZipError::InvalidArchive);
+        }
+
         uint16_t localNameLen = readLE<uint16_t>(data.data(), localOffset + 26);
         uint16_t localExtraLen = readLE<uint16_t>(data.data(), localOffset + 28);
-        localDataStart += localNameLen + localExtraLen;
+        const size_t localHeaderSize =
+            30ULL + static_cast<size_t>(localNameLen) + static_cast<size_t>(localExtraLen);
+        if (data.size() - localOffset < localHeaderSize) {
+            return std::unexpected(ZipError::InvalidArchive);
+        }
 
-        if (localDataStart + compSize > data.size()) {
+        const size_t localDataStart = static_cast<size_t>(localOffset) + localHeaderSize;
+        if (data.size() - localDataStart < compSize) {
             return std::unexpected(ZipError::InvalidArchive);
         }
 
@@ -333,10 +369,18 @@ ZipArchive::readFrom(const std::filesystem::path& path) {
             data.begin() + static_cast<ptrdiff_t>(localDataStart),
             data.begin() + static_cast<ptrdiff_t>(localDataStart + compSize));
 
-        // Decompress
+        // Decompress with total archive uncompressed size guard
         if (method == kCompressionStore) {
+            if (compressedData.size() > kMaxArchiveTotalUncompressedSize - totalUncompressed) {
+                return std::unexpected(ZipError::InvalidArchive);
+            }
+            totalUncompressed += compressedData.size();
             archive.entries_[name] = std::move(compressedData);
         } else if (method == kCompressionDeflate) {
+            if (uncompSize > kMaxEntryUncompressedSize
+                || uncompSize > kMaxArchiveTotalUncompressedSize - totalUncompressed) {
+                return std::unexpected(ZipError::InvalidArchive);
+            }
             auto decompressed = inflateData(compressedData, uncompSize);
             if (!decompressed) {
                 return std::unexpected(decompressed.error());
@@ -350,12 +394,13 @@ ZipArchive::readFrom(const std::filesystem::path& path) {
                 return std::unexpected(ZipError::InvalidArchive);
             }
 
+            totalUncompressed += decompressed->size();
             archive.entries_[name] = std::move(*decompressed);
         } else {
             return std::unexpected(ZipError::InvalidArchive);
         }
 
-        offset += 46 + nameLen + extraLen + commentLen;
+        offset += entryMetaSize;
     }
 
     return archive;
