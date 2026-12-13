@@ -270,6 +270,9 @@ ZipArchive::readFrom(const std::filesystem::path& path) {
     }
 
     auto fileSize = file.tellg();
+    if (fileSize < 0 || static_cast<size_t>(fileSize) > kMaxArchiveTotalUncompressedSize) {
+        return std::unexpected(ZipError::InvalidArchive);
+    }
     file.seekg(0);
 
     std::vector<uint8_t> data(static_cast<size_t>(fileSize));
@@ -344,6 +347,32 @@ ZipArchive::readFromMemory(std::span<const uint8_t> data) {
             reinterpret_cast<const char*>(data.data() + offset + 46),
             nameLen);
 
+        // Reject empty, NUL-containing, absolute, traversal, or duplicate entry names
+        if (name.empty()
+            || name.find('\0') != std::string::npos
+            || name.front() == '/'
+            || name.front() == '\\'
+            || archive.entries_.contains(name)) {
+            return std::unexpected(ZipError::InvalidArchive);
+        }
+        {
+            std::string_view sv(name);
+            size_t pos = 0;
+            while (pos <= sv.size()) {
+                size_t sep = sv.find_first_of("/\\", pos);
+                std::string_view seg = (sep == std::string_view::npos)
+                    ? sv.substr(pos)
+                    : sv.substr(pos, sep - pos);
+                if (seg == "..") {
+                    return std::unexpected(ZipError::InvalidArchive);
+                }
+                if (sep == std::string_view::npos) {
+                    break;
+                }
+                pos = sep + 1;
+            }
+        }
+
         // Validate and read compressed data from local file header
         if (localOffset > data.size() || data.size() - localOffset < 30) {
             return std::unexpected(ZipError::InvalidArchive);
@@ -369,16 +398,29 @@ ZipArchive::readFromMemory(std::span<const uint8_t> data) {
             data.begin() + static_cast<ptrdiff_t>(localDataStart),
             data.begin() + static_cast<ptrdiff_t>(localDataStart + compSize));
 
-        // Decompress with total archive uncompressed size guard
+        // Decompress with total archive uncompressed size, compression ratio, and CRC32 guards
         if (method == kCompressionStore) {
-            if (compressedData.size() > kMaxArchiveTotalUncompressedSize - totalUncompressed) {
+            if (compSize != uncompSize
+                || compressedData.size() > kMaxEntryUncompressedSize
+                || compressedData.size() > kMaxArchiveTotalUncompressedSize - totalUncompressed) {
+                return std::unexpected(ZipError::InvalidArchive);
+            }
+            uint32_t actualCrc = static_cast<uint32_t>(
+                ::crc32(0L, compressedData.data(),
+                        static_cast<uInt>(compressedData.size())));
+            if (actualCrc != crc) {
                 return std::unexpected(ZipError::InvalidArchive);
             }
             totalUncompressed += compressedData.size();
             archive.entries_[name] = std::move(compressedData);
         } else if (method == kCompressionDeflate) {
+            // Maximum theoretical DEFLATE compression ratio is ~1032:1
+            constexpr uint64_t kMaxDeflateRatio = 1032ULL;
             if (uncompSize > kMaxEntryUncompressedSize
-                || uncompSize > kMaxArchiveTotalUncompressedSize - totalUncompressed) {
+                || uncompSize > kMaxArchiveTotalUncompressedSize - totalUncompressed
+                || (compSize == 0 && uncompSize > 0)
+                || (compSize > 0 && static_cast<uint64_t>(uncompSize)
+                        > static_cast<uint64_t>(compSize) * kMaxDeflateRatio)) {
                 return std::unexpected(ZipError::InvalidArchive);
             }
             auto decompressed = inflateData(compressedData, uncompSize);
