@@ -109,6 +109,31 @@ TEST(ZipArchiveTest, ReadEntryNotFound) {
     EXPECT_EQ(result.error(), ZipError::EntryNotFound);
 }
 
+TEST(ZipArchiveTest, RejectsPathTraversalAndAbsoluteAndDrivePrefixNames) {
+    for (const char* badName : {"../evil.txt", "a/../../evil.txt", "/etc/passwd", "C:\\evil.txt"}) {
+        ZipArchive writer;
+        writer.addEntry(badName, "payload");
+        auto bytes = writer.writeToMemory();
+        ASSERT_TRUE(bytes.has_value());
+        auto parsed = ZipArchive::readFromMemory(*bytes);
+        EXPECT_FALSE(parsed.has_value()) << "Should reject entry name: " << badName;
+        EXPECT_EQ(parsed.error(), ZipError::InvalidArchive);
+    }
+}
+
+TEST(ZipArchiveTest, RejectsCorruptedCrcInMemory) {
+    ZipArchive writer;
+    writer.addEntry("hello.txt", "Hello, World!");
+    auto bytes = writer.writeToMemory();
+    ASSERT_TRUE(bytes.has_value());
+    // Flip a byte inside the payload / CRC region of a valid archive
+    ASSERT_GT(bytes->size(), 40u);
+    (*bytes)[30 + 9] ^= 0xFF;
+    auto parsed = ZipArchive::readFromMemory(*bytes);
+    EXPECT_FALSE(parsed.has_value());
+    EXPECT_EQ(parsed.error(), ZipError::InvalidArchive);
+}
+
 TEST(ZipArchiveTest, LargeDataCompression) {
     TempFile tmp("large.zip");
 
