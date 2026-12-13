@@ -15,7 +15,7 @@ include(${ITK_USE_FILE})
 find_package(GDCM REQUIRED)
 include(${GDCM_USE_FILE})
 
-set(FUZZ_FLAGS -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined -g -O1)
+set(FUZZ_FLAGS -std=c++23 -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined -g -O1)
 
 # 1. ZIP archive parser fuzzer (zero ITK/VTK/Qt deps)
 add_executable(fuzz_zip_archive
@@ -24,6 +24,7 @@ add_executable(fuzz_zip_archive
 )
 target_include_directories(fuzz_zip_archive PRIVATE ${REPO_ROOT}/include)
 target_link_libraries(fuzz_zip_archive PRIVATE ZLIB::ZLIB)
+target_compile_features(fuzz_zip_archive PRIVATE cxx_std_23)
 target_compile_options(fuzz_zip_archive PRIVATE ${FUZZ_FLAGS})
 target_link_options(fuzz_zip_archive PRIVATE ${FUZZ_FLAGS})
 
@@ -39,6 +40,7 @@ target_link_libraries(fuzz_nrrd_serializer PRIVATE
     nlohmann_json::nlohmann_json
     ZLIB::ZLIB
 )
+target_compile_features(fuzz_nrrd_serializer PRIVATE cxx_std_23)
 target_compile_options(fuzz_nrrd_serializer PRIVATE ${FUZZ_FLAGS})
 target_link_options(fuzz_nrrd_serializer PRIVATE ${FUZZ_FLAGS})
 
@@ -60,5 +62,6 @@ target_link_libraries(fuzz_enhanced_dicom_parser PRIVATE
     gdcmDSED
     gdcmCommon
 )
+target_compile_features(fuzz_enhanced_dicom_parser PRIVATE cxx_std_23)
 target_compile_options(fuzz_enhanced_dicom_parser PRIVATE ${FUZZ_FLAGS})
 target_link_options(fuzz_enhanced_dicom_parser PRIVATE ${FUZZ_FLAGS})

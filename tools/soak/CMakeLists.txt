@@ -18,6 +18,8 @@ add_executable(headless_serializer_soak
     ${REPO_ROOT}/src/core/zip_archive.cpp
 )
 target_include_directories(headless_serializer_soak PRIVATE ${REPO_ROOT}/include)
+target_compile_features(headless_serializer_soak PRIVATE cxx_std_23)
+target_compile_options(headless_serializer_soak PRIVATE -std=c++23)
 target_link_libraries(headless_serializer_soak PRIVATE
     ${ITK_LIBRARIES}
     nlohmann_json::nlohmann_json
