@@ -1,15 +1,14 @@
 {
-  "name": "dicom_viewer",
-  "description": "Headless 3D volume NRRD/ZIP load-unload cycle soak workload",
+  "schema_version": 1,
   "duration_seconds": 1800,
   "warmup_seconds": 120,
-  "sample_interval_seconds": 5,
-  "shadow_mode": true,
-  "thresholds": {
-    "max_rss_growth_mb": 64.0,
-    "max_rss_slope_mb_per_hour": 1.0,
-    "max_fd_growth": 8,
-    "max_fd_slope_per_hour": 0.2,
-    "max_close_wait_growth": 0
+  "sample_seconds": 5,
+  "shutdown_timeout_seconds": 30,
+  "limits": {
+    "rss_growth_mb_after_warmup": 64.0,
+    "rss_slope_mb_per_hour": 1.0,
+    "fd_growth_after_warmup": 8,
+    "fd_slope_per_hour": 0.2,
+    "close_wait_growth": 0
   }
 }
