@@ -3,6 +3,7 @@
 
 title: DICOM Viewer Documentation
 description: High-Performance Medical Image Viewer - CT/MRI 3D Volume Rendering
+repository: kcenon/dicom_viewer
 baseurl: "/dicom_viewer"
 url: "https://kcenon.github.io"
 
