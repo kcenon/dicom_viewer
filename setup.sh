@@ -135,7 +135,6 @@ echo ""
 # --- Step 1: System dependencies ---
 
 BREW_PACKAGES=(
-    qt@6
     vtk
     itk
     gdcm
@@ -143,12 +142,12 @@ BREW_PACKAGES=(
     spdlog
     fmt
     nlohmann-json
+    openssl@3
     googletest
     expat
 )
 
 APT_PACKAGES=(
-    qt6-base-dev
     libvtk9-dev
     libinsighttoolkit5-dev
     libgdcm-dev
@@ -156,6 +155,8 @@ APT_PACKAGES=(
     libspdlog-dev
     libfmt-dev
     nlohmann-json3-dev
+    libssl-dev
+    zlib1g-dev
     libgtest-dev
     libexpat1-dev
 )

@@ -1,5 +1,7 @@
 # DICOM Viewer - Software Design Specification (SDS)
 
+> **Architecture Update Notice (PR #542):** `dicom_viewer` migrated from the originally planned Qt6 desktop UI to a **Headless C++ Rendering Server** (`server/`, Crow REST + WebSocket) paired with a **React 18 / TypeScript / Vite Web Client** (`client/`). Qt6 is no longer a dependency; Qt6 references below are retained for historical specification traceability. See [README.md](../README.md) and [docs/ARCHITECTURE.md](ARCHITECTURE.md) for the current architecture.
+
 > **Version**: 0.7.0
 > **Created**: 2025-12-31
 > **Last Updated**: 2026-02-20

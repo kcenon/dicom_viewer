@@ -33,17 +33,22 @@ dicom_viewer is a high-performance medical image viewer for radiologists and res
 
 ## System Structure
 
-### Three-Layer Architecture
+### Four-Layer Server-Client Architecture
+
+> **Architecture Note:** As of PR #542, the Qt6 desktop UI (`include/ui/`, `src/ui/`) was removed in favor of a headless C++ rendering server (`server/`, Crow REST + WebSocket) paired with a browser-based React 18 / TypeScript web client (`client/`).
 
 ```
 +-----------------------------------------------------------+
-|  PRESENTATION LAYER (Qt6)                                 |
-|  MainWindow, Viewports, Panels, Dialogs                   |
+|  WEB CLIENT LAYER (React 18 + TypeScript + Vite)          |
+|  Browser UI, PatientBrowser, Viewport, MeasurementPanel   |
 +-----------------------------------------------------------+
-|  SERVICE LAYER (12 modules)                               |
+|  SERVER API LAYER (Crow REST + WebSocket)                 |
+|  Auth/JWT+CSRF, Study, Render, Segmentation, Measurement  |
++-----------------------------------------------------------+
+|  SERVICE LAYER                                            |
 |  Render, Segmentation, Measurement, Preprocessing,        |
 |  PACS, Export, Flow, Cardiac, Enhanced DICOM,             |
-|  Coordinate                                               |
+|  Coordinate, Auth, Audit, Store, Config                   |
 +-----------------------------------------------------------+
 |  CORE / DATA LAYER                                        |
 |  DicomLoader, SeriesBuilder, ImageConverter,               |
@@ -64,29 +69,35 @@ dicom_viewer/
 │   │   ├── transfer_syntax_decoder.hpp
 │   │   ├── project_manager.hpp
 │   │   └── data_serializer.hpp
-│   ├── services/               # Service layer (12 modules)
-│   │   ├── render/
-│   │   ├── segmentation/
-│   │   ├── measurement/
-│   │   ├── preprocessing/
-│   │   ├── export/
-│   │   ├── flow/
-│   │   ├── enhanced_dicom/
-│   │   ├── cardiac/
-│   │   └── coordinate/
-│   └── ui/                     # Qt6 UI components
-│       ├── panels/
-│       ├── dialogs/
-│       └── widgets/
+│   └── services/               # Service layer modules
+│       ├── render/
+│       ├── segmentation/
+│       ├── measurement/
+│       ├── preprocessing/
+│       ├── export/
+│       ├── flow/
+│       ├── enhanced_dicom/
+│       ├── cardiac/
+│       ├── coordinate/
+│       ├── auth/
+│       ├── audit/
+│       ├── store/
+│       └── config/
 ├── src/                        # Implementation files (mirrors include/)
-│   ├── app/main.cpp
 │   ├── core/
-│   ├── services/
-│   └── ui/
+│   └── services/
+├── server/                     # Headless C++ REST/WebSocket rendering server
+│   ├── CMakeLists.txt
+│   ├── Dockerfile
+│   ├── nginx/
+│   └── src/
+├── client/                     # React 18 + TypeScript + Vite web client
+├── config/                     # deployment.yaml configuration templates
 ├── tests/
 │   ├── unit/
 │   ├── integration/
 │   └── test_utils/
+├── fuzz/                       # libFuzzer targets (ZIP, NRRD parsers)
 ├── docs/                       # Documentation (PRD, SRS, SDS, Architecture)
 └── benchmarks/                 # Performance benchmarks
 ```
@@ -94,10 +105,10 @@ dicom_viewer/
 ### Dependency Diagram
 
 ```
-dicom_viewer (executable)
+dicom_viewer (headless server executable)
     │
-    ├── dicom_viewer_ui ─────── Qt6 (Widgets, OpenGL, Concurrent)
-    │   ├── render_service ──── VTK (RenderingVolume, InteractionWidgets)
+    ├── server API ──────────── Crow (REST + WebSocket, standalone asio)
+    │   ├── render_service ──── VTK (RenderingVolume, Offscreen)
     │   ├── segmentation_service ── ITK (Segmentation, LevelSets)
     │   ├── measurement_service
     │   ├── preprocessing_service ── ITK (Filtering), FFTW3
@@ -106,6 +117,7 @@ dicom_viewer (executable)
     │   ├── flow_service
     │   ├── cardiac_service
     │   ├── enhanced_dicom_service ── GDCM
+    │   ├── auth/audit/store ── OpenSSL 3.x, jwt-cpp, libcurl, Redis, PostgreSQL
     │   └── coordinate_service
     │
     ├── dicom_viewer_core ───── ITK (IO, GDCM), zlib
@@ -460,11 +472,16 @@ Each service is a separate CMake static library with its own source and header d
 
 | Library | Version | Purpose |
 |---------|---------|---------|
-| Qt6 | 6.5+ | UI framework (Widgets, OpenGL, Concurrent) |
-| VTK | 9.3+ | 3D visualization and volume rendering |
+| Crow + standalone Asio | FetchContent | Headless HTTP REST + WebSocket server API (`CROW_ENABLE_SSL=OFF`, TLS via reverse proxy) |
+| React + TypeScript + Vite | 18 / 5.5 / 8.4 | Browser web client under `client/` |
+| VTK | 9.3+ | 3D visualization and offscreen volume rendering |
 | ITK | 5.4+ | Medical image processing and DICOM I/O |
 | GDCM | - | Low-level DICOM tag parsing (Enhanced DICOM) |
 | FFTW3 | - | FFT for N4 bias field correction |
+| OpenSSL | 3.x | TLS / cryptographic operations and JWKS/JWT support |
+| jwt-cpp | - | JWT token verification and OIDC RS256/JWKS support |
+| libcurl | - | HTTPS JWKS fetch in `OidcAuthProvider` (optional) |
+| hiredis / libpq | - | Redis session store and PostgreSQL HIPAA audit sink (optional) |
 | spdlog | - | High-performance logging |
 | fmt | - | String formatting |
 | nlohmann_json | - | JSON serialization |

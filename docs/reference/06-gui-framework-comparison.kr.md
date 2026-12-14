@@ -1,5 +1,7 @@
 # 의료 영상용 C++ GUI 프레임워크 비교
 
+> **아키텍처 변경 안내 (PR #542):** `dicom_viewer`는 초기 기획된 Qt6 데스크톱 UI에서 **헤드리스 C++ 렌더링 서버**(`server/`, Crow REST + WebSocket)와 **React 18 / TypeScript / Vite 웹 클라이언트**(`client/`) 구조로 전환되었습니다. Qt6는 더 이상 빌드 의존성이 아니며, 아래 문서의 Qt6 서술은 과거 참고 자료로 보존됩니다. 현행 구조는 [docs/ARCHITECTURE.kr.md](../ARCHITECTURE.kr.md)를 참조하세요.
+
 > **Last Updated**: 2025-12-31
 > **Context**: DICOM Viewer GUI 프레임워크 선정
 > **Current Choice**: Qt6 (권장)

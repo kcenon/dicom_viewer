@@ -58,9 +58,13 @@ Technical reference documents covering the core technology stack:
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│  Presentation Layer (Qt6)                                               │
-│  • MainWindow, ViewportWidget, PatientBrowser, ToolsPanel               │
-│  • SegmentationPanel, StatisticsPanel, FlowToolPanel, ReportPanel       │
+│  Web Client Layer (React 18 + TypeScript + Vite)                        │
+│  • Browser-based UI served via REST API + WebSocket frame streaming     │
+├─────────────────────────────────────────────────────────────────────────┤
+│  Server API Layer (Crow REST + WebSocket)                               │
+│  • REST endpoints: auth, study, render, segmentation, measurement      │
+│  • WebSocket: multiplex viewport frame streaming                        │
+│  • JWT auth (httpOnly cookie + CSRF, RS256/JWKS), RBAC, HIPAA audit     │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  Service Layer                                                          │
 │  • Render: VolumeRenderer, SurfaceRenderer, MPRRenderer (VTK)           │
@@ -82,11 +86,12 @@ Technical reference documents covering the core technology stack:
 
 | Component | Technology | Version |
 |-----------|------------|---------|
-| **Language** | C++ | C++23 |
+| **Backend Language** | C++ | C++23 |
 | **Build** | CMake | 3.20+ |
-| **GUI** | Qt | 6.5+ |
+| **Server API** | Crow (REST + WebSocket) | Bundled via FetchContent |
+| **Web Client** | React + TypeScript + Vite | React 18 / Vite 8 |
 | **Image Processing** | ITK | 5.4+ |
-| **Visualization** | VTK | 9.3+ |
+| **Visualization** | VTK (Offscreen/EGL/OSMesa) | 9.3+ |
 | **DICOM Network** | pacs_system | Latest |
 
 ## Roadmap
@@ -104,23 +109,27 @@ Technical reference documents covering the core technology stack:
 
 ### Prerequisites
 
-- C++23 compatible compiler (GCC 13+, Clang 16+, MSVC 2022+)
+- C++23 compatible compiler (AppleClang 15+, GCC 13+, MSVC 2022+)
 - CMake 3.20+
-- Qt 6.5+, ITK 5.4+, VTK 9.3+
+- ITK 5.4+, VTK 9.3+, OpenSSL 3.x, ZLIB
+- Node.js 20+ and npm (for the `/client` React web frontend)
 
 ### Build
 
 ```bash
 # Install dependencies (macOS)
-brew install itk vtk qt@6 fftw spdlog fmt nlohmann-json
+brew install itk vtk gdcm fftw spdlog fmt nlohmann-json openssl@3 googletest expat
 
 # Build pacs_system first (sibling directory)
 cmake -S ../pacs_system -B ../pacs_system/build -DCMAKE_BUILD_TYPE=Release
 cmake --build ../pacs_system/build --parallel
 
-# Build dicom_viewer
+# Build dicom_viewer headless server
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
+
+# Build web client
+cd client && npm install && npm run build
 ```
 
 ## License
