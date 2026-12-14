@@ -1,7 +1,7 @@
 # Doxyfile for dicom_viewer
 
 PROJECT_NAME           = "dicom_viewer"
-PROJECT_NUMBER         = "1.0.0"
+PROJECT_NUMBER         = "0.3.0"
 PROJECT_BRIEF          = "DICOM medical image viewer application"
 OUTPUT_DIRECTORY       = documents
 INPUT                  = src/ include/

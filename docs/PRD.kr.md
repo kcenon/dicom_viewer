@@ -1,5 +1,7 @@
 # DICOM Viewer - Product Requirements Document (PRD)
 
+> **아키텍처 변경 안내 (PR #542):** `dicom_viewer`는 초기 기획된 Qt6 데스크톱 UI에서 **헤드리스 C++ 렌더링 서버**(`server/`, Crow REST + WebSocket)와 **React 18 / TypeScript / Vite 웹 클라이언트**(`client/`) 구조로 전환되었습니다. Qt6는 더 이상 빌드 의존성이 아니며, 아래 문서의 Qt6 서술은 설계 이력 추적용으로 보존됩니다. 현행 구조는 [README.kr.md](../README.kr.md) 및 [docs/ARCHITECTURE.kr.md](ARCHITECTURE.kr.md)를 참조하세요.
+
 > **Version**: 0.3.0
 > **Created**: 2025-12-31
 > **Last Updated**: 2026-02-11

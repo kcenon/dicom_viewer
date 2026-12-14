@@ -2,463 +2,210 @@
 
 **Status: active** | **Source version:** 0.3.0 (no tagged release published yet)
 
-> **High-Performance Medical Image Viewer** - CT/MRI 3D Volume Rendering and MPR View Support
+> **High-Performance Medical Image Viewer** - Headless C++23 CT/MRI 3D Rendering Server & React Web Client
 
-[![Version](https://img.shields.io/badge/version-0.7.0--pre-orange)](https://github.com)
+[![CI](https://github.com/kcenon/dicom_viewer/actions/workflows/ci.yml/badge.svg)](https://github.com/kcenon/dicom_viewer/actions/workflows/ci.yml)
+[![Pages](https://github.com/kcenon/dicom_viewer/actions/workflows/pages.yml/badge.svg)](https://github.com/kcenon/dicom_viewer/actions/workflows/pages.yml)
+[![Version](https://img.shields.io/badge/version-0.3.0--pre-orange)](CMakeLists.txt)
 [![C++](https://img.shields.io/badge/C++-23-blue.svg)](https://isocpp.org)
 [![License](https://img.shields.io/badge/license-BSD--3--Clause-green.svg)](LICENSE)
 
+> **Language:** **English** | [한국어](README.kr.md)
+
 ## Overview
 
-**DICOM Viewer** is a high-performance medical image viewer designed for radiologists and medical imaging researchers. It primarily supports 3D volume rendering and MPR (Multi-Planar Reconstruction) views for CT and MRI images, while also providing basic 2D viewing capabilities for DR/CR images.
+**DICOM Viewer** is a medical image viewer for radiologists and medical imaging researchers supporting 3D volume rendering, Multi-Planar Reconstruction (MPR), segmentation, 4D Flow MRI, cardiac CT/MRI, and DR/CR 2D viewing. It pairs a headless C++23 rendering server (`server/`, Crow REST + WebSocket) with a browser-based React 18 / TypeScript web client (`client/`).
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│                          DICOM Viewer                                    │
+│  Web Client Layer (React 18 + TypeScript + Vite 8)                      │
+│  • Browser UI: PatientBrowser, Viewport, MeasurementPanel, ReportPanel  │
 ├─────────────────────────────────────────────────────────────────────────┤
-│                                                                         │
-│   ┌─────────────┐    ┌─────────────┐    ┌─────────────────────────────┐│
-│   │ pacs_system │ →  │     ITK     │ →  │           VTK               ││
-│   │             │    │             │    │                             ││
-│   │ DICOM I/O   │    │ Processing  │    │ Visualization               ││
-│   │ Network     │    │ Filtering   │    │ Volume Rendering            ││
-│   │ Storage     │    │ Segmentation│    │ Surface Rendering           ││
-│   │             │    │ Registration│    │ MPR Views                   ││
-│   └─────────────┘    └─────────────┘    └─────────────────────────────┘│
-│         │                   │                        │                 │
-│         └───────────────────┴────────────────────────┘                 │
-│                              │                                         │
-│              ┌───────────────┴───────────────┐                         │
-│              │   Headless Rendering Server    │                         │
-│              │   REST API + WebSocket Stream  │                         │
-│              └───────────────┬───────────────┘                         │
-│                              │                                         │
-│              ┌───────────────┴───────────────┐                         │
-│              │   React Web Client (Browser)  │                         │
-│              └───────────────────────────────┘                         │
-│                                                                         │
+│  Server API Layer (Crow REST + WebSocket)                               │
+│  • REST: auth, study, render, segmentation, measurement, export         │
+│  • WebSocket v2: multiplexed viewport frame streaming (authenticated)   │
+│  • JWT auth (httpOnly cookie + CSRF, OIDC RS256/JWKS), RBAC, HIPAA      │
+├─────────────────────────────────────────────────────────────────────────┤
+│  Service Layer (ITK / VTK / pacs_system)                                │
+│  • Render (Volume/Surface/MPR/Oblique), Segmentation, Measurement       │
+│  • Preprocessing, PACS (C-ECHO/C-FIND/C-MOVE/C-STORE), Export           │
+│  • 4D Flow MRI, Enhanced DICOM IOD, Cardiac CT/Cine MRI, Coordinate     │
+│  • Auth, HIPAA Audit (PostgreSQL), Session Store (Redis/In-Memory)      │
+├─────────────────────────────────────────────────────────────────────────┤
+│  Core / Data Layer                                                      │
+│  • DicomLoader, SeriesBuilder, TransferSyntaxDecoder, ProjectManager    │
+│  • HounsfieldConverter, ImageConverter (ITK↔VTK), DataSerializer        │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
 ## Key Features
 
-### CT/MRI 3D Visualization (P0 - Critical)
+- **CT/MRI 3D Visualization**: Offscreen GPU-accelerated ray-casting volume rendering (with CPU fallback), Marching Cubes surface rendering (STL/OBJ/PLY), synchronized Axial/Coronal/Sagittal + Oblique MPR, volume clipping, and transfer-function presets.
+- **Segmentation & Preprocessing**: Otsu, Region Growing, Confidence Connected, Level Set, Watershed, manual brush/polygon/LiveWire tools, morphological post-processing, Gaussian, anisotropic diffusion, and N4 bias correction.
+- **Measurement & Analysis**: 2-point distance, angle, Cobb angle, ROI area/statistics/histograms, segmented volume, surface area, sphericity, and center of mass.
+- **4D Flow MRI & Cardiac Analysis**: Vendor-specific (Siemens/Philips/GE) 4D Flow parsing with VENC scaling, phase/eddy-current correction, streamlines/pathlines, WSS/OSI/TKE hemodynamics, ECG-gated phases, coronary CTA CPR/stenosis, Agatston calcium scoring, and cine MRI.
+- **Enhanced DICOM & DR/CR 2D Viewing**: Multi-frame Enhanced CT/MR IOD parsing with per-frame functional groups, plus Window/Level, zoom/pan/rotate/flip, and grid comparison for DR/CR.
+- **PACS Integration**: C-ECHO, C-FIND, C-MOVE, and C-STORE SCP via [pacs_system](https://github.com/kcenon/pacs_system).
+- **Export & Project Files**: NRRD/DICOM export, STL/OBJ/PLY meshes, JSON/CSV/DICOM SR measurements, AVI/MP4/MOV video, MATLAB `.mat`/EnSight Gold, PDF/HTML reports, and hardened ZIP-based `.flo` project files.
 
-| Feature | Description |
-|---------|-------------|
-| **Volume Rendering** | GPU-accelerated Ray Casting, Transfer Function editing, Presets (CT Bone, Soft Tissue, Lung, Angio) |
-| **MPR View** | Simultaneous Axial, Coronal, Sagittal display, Crosshair synchronization, Oblique reslicing |
-| **Surface Rendering** | Marching Cubes isosurface extraction, Multi-surface simultaneous rendering, STL/PLY export |
-| **Volume Clipping** | Interactive clipping box for internal structure examination |
+## Technology Stack & Supported Environments
 
-### Region Segmentation (P1 - High)
+| Component | Technology | Version / Notes |
+|-----------|------------|-----------------|
+| **Backend** | C++23 + CMake | AppleClang 15+, GCC 13+, MSVC 2022+; CMake 3.20+ |
+| **Server API** | Crow + standalone Asio | Fetched via CMake `FetchContent` (REST + WebSocket) |
+| **Web Client** | React + TypeScript + Vite | React 18, TypeScript 5.5, Vite 8.4 (`client/`) |
+| **Imaging & Rendering** | ITK 5.4+, VTK 9.3+, GDCM | Offscreen GPU/CPU rendering & DICOM I/O |
+| **DICOM Network** | [pacs_system](https://github.com/kcenon/pacs_system) | kcenon ecosystem (Tier 5) |
+| **Security & Storage** | OpenSSL 3.x, ZLIB, jwt-cpp | Optional: libcurl (JWKS), hiredis (Redis), libpq (PostgreSQL) |
+| **Supported OS** | macOS 14.0+ (Sonoma), Ubuntu 20.04+, Windows 10+ (64-bit) | `CMAKE_OSX_DEPLOYMENT_TARGET=14.0` on macOS |
 
-| Method | Description |
-|--------|-------------|
-| **Automatic Segmentation** | Otsu thresholding, Region Growing, Confidence Connected |
-| **Semi-automatic Segmentation** | Level Set (Geodesic Active Contour), Watershed |
-| **Manual Segmentation** | Brush, Eraser, Fill, Polygon, Freehand curve, Smart Scissors (LiveWire) |
-| **Post-processing** | Opening, Closing, Fill Holes, Island Removal |
-
-### Region Measurement and Analysis (P1 - High)
-
-- **Linear Measurement**: Distance (2 points), Angle (3 points), Cobb angle
-- **Area Measurement**: Circular/Elliptical, Polygon, Freehand ROI
-- **Volume Measurement**: Segmented region volume calculation (mm³, cm³, mL)
-- **ROI Statistics**: Mean, StdDev, Min/Max, Histogram
-- **Advanced Analysis**: Surface area, Sphericity, Center of mass
-
-### PACS Integration (P1 - High)
-
-| Service | Functionality |
-|---------|---------------|
-| **C-ECHO** | Connection test |
-| **C-FIND** | Patient/Study/Series/Image level search |
-| **C-MOVE** | Image retrieval |
-| **C-STORE SCP** | Image reception |
-
-### DR/CR 2D Viewing (P2 - Medium)
-
-- Window/Level adjustment (mouse drag)
-- Zoom, Pan, Rotate
-- Horizontal/Vertical flip
-- Grid view (multi-image comparison)
-
-### 4D Flow MRI Analysis (P1 - High)
-
-| Feature | Description |
-|---------|-------------|
-| **Flow DICOM Parsing** | Vendor-specific (Siemens, Philips, GE) 4D Flow DICOM parsing with VENC extraction |
-| **Velocity Field Assembly** | Vector field construction from velocity-encoded components with VENC scaling |
-| **Phase Correction** | Velocity aliasing unwrap, eddy current correction, Maxwell term correction |
-| **Flow Visualization** | Streamlines, pathlines, vector glyphs with color-mapped hemodynamic parameters |
-| **Flow Quantification** | Flow rate at cross-section, time-velocity curves, pressure gradient estimation |
-| **Hemodynamic Analysis** | Wall Shear Stress (WSS), Oscillatory Shear Index (OSI), Turbulent Kinetic Energy (TKE) |
-
-### Enhanced DICOM Support (P0 - Critical)
-
-| Feature | Description |
-|---------|-------------|
-| **Enhanced CT/MR IOD** | Multi-frame Enhanced DICOM parsing with per-frame functional groups |
-| **Frame Extraction** | Individual frame extraction from multi-frame pixel data |
-| **Series Classification** | Automatic classification of Enhanced series by type |
-
-### Cardiac CT Analysis (P1 - High)
-
-| Feature | Description |
-|---------|-------------|
-| **ECG-Gated Phases** | Cardiac phase detection and separation from ECG-gated CT |
-| **Coronary CTA** | Centerline extraction, CPR (Curved Planar Reformation), stenosis measurement |
-| **Calcium Scoring** | Agatston, volume, and mass calcium scores with per-artery breakdown |
-| **Cine MRI** | Multi-phase cardiac cine playback with orientation detection (SA, 2CH, 3CH, 4CH) |
-
-### Data Export and Interoperability (P1 - High)
-
-| Feature | Description |
-|---------|-------------|
-| **Image Export** | NRRD and DICOM format export with metadata preservation |
-| **Mesh Export** | STL (binary/ASCII), OBJ, PLY 3D mesh export |
-| **Measurement Export** | JSON, CSV serialization and DICOM Structured Report |
-| **Video Export** | AVI/MP4/MOV generation with configurable FPS and codec |
-| **Research Export** | MATLAB .mat and Ensight Gold format for external analysis |
-| **Report Generation** | PDF/HTML medical imaging reports with templates |
-
-### Project Management
-
-| Feature | Description |
-|---------|-------------|
-| **Project Files** | .flo project file format (ZIP-based container) |
-| **Save/Load** | Persist and restore display settings, segmentation, analysis results |
-| **Drag & Drop** | Drag-and-drop DICOM and project file import |
-
-## Technology Stack
-
-| Component | Technology | Version |
-|-----------|------------|---------|
-| **Language** | C++ | C++23 |
-| **Build** | CMake | 3.20+ |
-| **Web Client** | React + TypeScript | Latest |
-| **Image Processing** | ITK | 5.4+ |
-| **Visualization** | VTK | 9.3+ |
-| **DICOM Network** | pacs_system | Latest |
-| **DICOM I/O** | GDCM (via ITK) | Latest |
-
-> **Note**: DICOM network operations use [pacs_system](https://github.com/kcenon/pacs_system), a pure C++20 PACS implementation from the kcenon ecosystem.
-
-## Architecture
-
-DICOM Viewer adopts a **3-Layer Architecture** to maximize separation of concerns and maintainability. UI components access service classes directly without an intermediary controller layer.
-
-```
-┌─────────────────────────────────────────────────────────────────────────┐
-│  Web Client Layer (React + TypeScript)                                  │
-│  • Browser-based UI served via REST API + WebSocket frame streaming     │
-├─────────────────────────────────────────────────────────────────────────┤
-│  Server API Layer (Crow REST + WebSocket)                               │
-│  • REST endpoints: auth, study, render, segmentation, measurement      │
-│  • WebSocket: multiplex viewport frame streaming                        │
-│  • JWT auth (httpOnly cookie + CSRF, RS256/JWKS), RBAC, HIPAA audit     │
-├─────────────────────────────────────────────────────────────────────────┤
-│  Service Layer                                                          │
-│  • Render: VolumeRenderer, SurfaceRenderer, MPRRenderer (VTK)           │
-│  • Segmentation: Threshold, RegionGrowing, LevelSet, Watershed (ITK)    │
-│  • Measurement: Linear, Area, Volume, ROI Statistics, ShapeAnalyzer     │
-│  • Preprocessing: Gaussian, AnisotropicDiffusion, N4Bias, Resampler     │
-│  • PACS: DicomFind/Move/Store/Echo (pacs_system)                        │
-│  • Flow: FlowDicomParser, VelocityField, FlowVisualizer, Quantifier    │
-│  • Export: Report, MeshExporter, DicomSR, DataExporter, VideoExporter   │
-│  • Cardiac: PhaseDetector, CenterlineExtractor, CalciumScorer           │
-│  • Enhanced DICOM: EnhancedParser, FrameExtractor, SeriesClassifier     │
-├─────────────────────────────────────────────────────────────────────────┤
-│  Core / Data Layer                                                      │
-│  • DicomLoader, SeriesBuilder, TransferSyntaxDecoder                    │
-│  • HounsfieldConverter, ImageConverter (ITK↔VTK)                        │
-│  • ImageData (ITK/VTK), DicomData (pacs_system), SegmentData            │
-└─────────────────────────────────────────────────────────────────────────┘
-```
-
-## Performance Goals
-
-| Metric | Target | Condition |
-|--------|--------|-----------|
-| CT Series Loading | ≤ 3 sec | 512×512×300 volume |
-| Volume Rendering FPS | ≥ 30 FPS | Interactive rotation/zoom |
-| MPR Slice Switching | ≤ 100ms | Mouse wheel scroll |
-| Memory Usage | ≤ 2GB | Based on 1GB volume data |
-| Application Startup | ≤ 5 sec | Cold Start |
-
-## Supported Environments
-
-### Operating Systems
-
-- macOS 12+ (Monterey)
-- Windows 10+ (64-bit)
-- Ubuntu 20.04 LTS+
-
-### Hardware Requirements
-
-- **GPU**: OpenGL 4.1+ support (VRAM 2GB+, 4GB recommended)
-- **RAM**: 8GB+ (16GB recommended)
-- **Storage**: 1GB+ (for installation)
-
-### Supported DICOM Formats
-
-| Transfer Syntax | Support |
-|-----------------|---------|
-| Implicit VR Little Endian | ✅ |
-| Explicit VR Little Endian | ✅ |
-| JPEG Baseline | ✅ |
-| JPEG Lossless | ✅ |
-| JPEG 2000 | ✅ |
-| JPEG-LS | ✅ |
-| RLE Lossless | ✅ |
+**Supported DICOM Transfer Syntaxes:** Implicit/Explicit VR Little Endian, JPEG Baseline, JPEG Lossless, JPEG 2000, JPEG-LS, and RLE Lossless.
 
 ## Getting Started
 
-### Quick Start
+### Quick Start (C++ Rendering Server)
 
 ```bash
 git clone https://github.com/kcenon/dicom_viewer.git
 cd dicom_viewer
-./setup.sh        # Install dependencies + clone ecosystem + build pacs_system
-./build.sh --test # Build and run tests
+./setup.sh        # Install system deps + clone ecosystem + build pacs_system
+./build.sh --test # Configure, build, and run tests
 ```
 
-### Prerequisites
-
-| Requirement | Minimum Version |
-|-------------|----------------|
-| CMake | 3.20+ |
-| C++ Compiler | C++23 support (AppleClang 15+, GCC 13+, MSVC 2022+) |
-| Xcode CLI Tools (macOS) | Latest |
-
-### System Dependencies
+#### Manual Dependency Setup
 
 ```bash
 # macOS (Homebrew)
-brew install qt@6 vtk itk gdcm fftw spdlog fmt nlohmann-json googletest expat
+brew install vtk itk gdcm fftw spdlog fmt nlohmann-json openssl@3 googletest expat
+
+# Ubuntu / Debian
+sudo apt-get install -y libvtk9-dev libinsighttoolkit5-dev libgdcm-dev \
+  libfftw3-dev libspdlog-dev libfmt-dev nlohmann-json3-dev \
+  libssl-dev zlib1g-dev libgtest-dev libexpat1-dev
 ```
 
-> **Note**: `./setup.sh` installs these automatically.
-
-### Ecosystem Dependencies
-
-DICOM Viewer sits at **Tier 6** of the 14-repository [kcenon](https://github.com/kcenon) ecosystem. It requires `pacs_system` and its transitive Core stack (cloned as sibling directories), optionally uses `monitoring_system` and `database_system` via `pacs_system`, and connects to `pacs_system` and `dcmtk-docker` as DICOM PACS peers.
-
-```
-parent_directory/
-├── common_system/        # Tier 0: Foundation interfaces and utilities
-├── container_system/     # Tier 1: Type-safe containers
-├── thread_system/        # Tier 1: Thread pools and task scheduling
-├── logger_system/        # Tier 2: Async logging infrastructure
-├── network_system/       # Tier 4: Zero-Asio C++20 networking
-├── pacs_system/          # Tier 5: DICOM network operations (must be built)
-└── dicom_viewer/         # Tier 6: This project
-```
-
-| Repository | URL |
-|------------|-----|
-| common_system | https://github.com/kcenon/common_system |
-| container_system | https://github.com/kcenon/container_system |
-| thread_system | https://github.com/kcenon/thread_system |
-| logger_system | https://github.com/kcenon/logger_system |
-| network_system | https://github.com/kcenon/network_system |
-| pacs_system | https://github.com/kcenon/pacs_system |
-
-> **Note**: `./setup.sh` clones all repositories and builds `pacs_system` automatically. See [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md) for the full dependency matrix and [kcenon Ecosystem Overview](https://github.com/kcenon/common_system/blob/main/docs/ECOSYSTEM_OVERVIEW.md) for the 14-repository ecosystem overview.
-
-### Manual Setup
-
-If you prefer step-by-step setup instead of `./setup.sh`:
+Clone the kcenon ecosystem dependencies as sibling directories (`common_system`, `container_system`, `thread_system`, `logger_system`, `network_system`, `pacs_system`), build `pacs_system`, then build `dicom_viewer`:
 
 ```bash
-# 1. Install system dependencies (macOS)
-brew install qt@6 vtk itk gdcm fftw spdlog fmt nlohmann-json googletest expat
+cmake -S ../pacs_system -B ../pacs_system/build -DCMAKE_BUILD_TYPE=Release \
+  -DPACS_BUILD_TESTS=OFF -DPACS_BUILD_EXAMPLES=OFF \
+  -DPACS_BUILD_BENCHMARKS=OFF -DPACS_BUILD_SAMPLES=OFF \
+  -DPACS_WARNINGS_AS_ERRORS=OFF
+cmake --build ../pacs_system/build --config Release --parallel
 
-# 2. Clone ecosystem repositories (from parent directory)
-cd ..
-git clone --depth 1 https://github.com/kcenon/common_system.git
-git clone --depth 1 https://github.com/kcenon/container_system.git
-git clone --depth 1 https://github.com/kcenon/thread_system.git
-git clone --depth 1 https://github.com/kcenon/logger_system.git
-git clone --depth 1 https://github.com/kcenon/network_system.git
-git clone --depth 1 https://github.com/kcenon/pacs_system.git
-
-# 3. Build pacs_system
-cmake -S pacs_system -B pacs_system/build \
-    -DCMAKE_BUILD_TYPE=Release \
-    -DPACS_BUILD_TESTS=OFF \
-    -DPACS_BUILD_EXAMPLES=OFF \
-    -DPACS_BUILD_BENCHMARKS=OFF \
-    -DPACS_BUILD_SAMPLES=OFF \
-    -DPACS_WARNINGS_AS_ERRORS=OFF
-cmake --build pacs_system/build --config Release --parallel
-
-# 4. Build dicom_viewer
-cd dicom_viewer
 ./build.sh --test
 ```
 
-Custom pacs_system location:
+Custom `pacs_system` location:
 
 ```bash
 cmake -B build \
   -DPACS_SYSTEM_ROOT=/path/to/pacs_system \
   -DPACS_SYSTEM_BUILD_DIR=/path/to/pacs_system/build
+cmake --build build --parallel
 ```
 
-### Build Scripts
+| Script / Option | Purpose |
+|-----------------|---------|
+| `./setup.sh` | One-command setup (system deps + ecosystem clone + `pacs_system` build) |
+| `./build.sh` / `--debug` / `--clean` / `--test` | Build (and optionally test) `dicom_viewer` |
+| `-DBUILD_TESTS=ON\|OFF` | Build unit and integration tests (default: `ON`) |
 
-| Script | Purpose |
-|--------|---------|
-| `./setup.sh` | One-command environment setup (dependencies + ecosystem + pacs_system build) |
-| `./build.sh` | Configure and build dicom_viewer |
-| `./build.sh --test` | Build and run all tests |
-| `./build.sh --clean` | Clean rebuild from scratch |
-| `./build.sh --debug` | Debug build |
-
-Run `./setup.sh --help` or `./build.sh --help` for all available options.
-
-### Build Options
-
-| Option | Default | Description |
-|--------|---------|-------------|
-| `BUILD_TESTS` | ON | Build unit tests |
-| `BUILD_DOCS` | OFF | Build documentation |
-
-### Run
+### Running the Headless Server
 
 ```bash
+# Direct CLI flags
 ./build/bin/dicom_viewer --port 8080 --ws-port 8081
+
+# Production / dual-deployment configuration file (overrides CLI flags)
+./build/bin/dicom_viewer --config /etc/dicom_viewer/deployment.yaml
 ```
 
-### Troubleshooting
+> **Security / TLS Default Notice:** `CMakeLists.txt` builds Crow with `CROW_ENABLE_SSL=OFF` by default, so the C++ server serves plaintext HTTP and WebSocket on its bind port. In production or any non-loopback deployment, bind the server to an internal network and terminate TLS in front of it (for example via `server/nginx/nginx.conf` in `docker-compose.yml`).
 
-| Error | Cause | Fix |
-|-------|-------|-----|
-| `pacs_system not found` | Ecosystem repos not cloned or pacs_system not built | Run `./setup.sh` |
-| `pacs_system libraries not found` | pacs_system not built | Build pacs_system first |
-| `CMake configuration failed` | Missing dependencies or stale cache | Run `./setup.sh` then `./build.sh --clean` |
-| `Preflight checks failed` | Prerequisites missing | Follow the error message hints, or run `./setup.sh` |
-| C++ header conflicts | SDK version mismatch | `./build.sh --clean` (reconfigures with correct SDK) |
+### Web Client (`/client`)
 
-For other issues, check the [CI workflow](.github/workflows/ci.yml) for the reference build configuration.
+Requires Node.js 20+ and npm:
+
+```bash
+cd client
+npm install
+npm run dev        # Start Vite dev server (proxies API/WS to the C++ backend)
+npm run typecheck  # TypeScript type checking
+npm run build      # Production bundle (dist/)
+```
+
+### Full-Stack Docker Deployment
+
+`docker-compose.yml` packages the GPU-enabled C++ rendering server, React SPA client, nginx TLS reverse proxy, Redis 7 session store, and PostgreSQL 16 HIPAA audit sink:
+
+```bash
+cp .env.example .env
+# Place TLS certificates (cert.pem, key.pem) in ./certs/
+docker compose up --build -d
+```
+
+## Ecosystem Integration
+
+DICOM Viewer sits at **Tier 6** of the 14-repository [kcenon](https://github.com/kcenon) ecosystem. It requires `pacs_system` and its transitive Core stack (`common_system`, `container_system`, `thread_system`, `logger_system`, `network_system`), optionally integrates `monitoring_system` and `database_system` via `pacs_system`, and connects to `pacs_system` and `dcmtk-docker` as DICOM PACS peers.
+
+See [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md) for the dependency matrix and [kcenon Ecosystem Overview](https://github.com/kcenon/common_system/blob/main/docs/ECOSYSTEM_OVERVIEW.md) for the full 14-repository catalog.
 
 ## Project Structure
 
 ```
 dicom_viewer/
-├── setup.sh                        # One-command environment setup
-├── build.sh                        # Build script with preflight checks
-├── docs/                           # Documentation
-│   ├── PRD.md / PRD.kr.md         # Product Requirements Document
-│   ├── SRS.md / SRS.kr.md         # Software Requirements Specification
-│   ├── SDS.md / SDS.kr.md         # Software Design Specification
-│   └── reference/                  # Technical Reference (ITK, VTK, pacs_system)
-├── include/                        # Header Files
-│   ├── core/                       # Core module headers
-│   │   ├── dicom_loader.hpp        # DICOM file loading
-│   │   ├── series_builder.hpp      # Series assembly and 3D volume
-│   │   ├── transfer_syntax_decoder.hpp  # Transfer syntax decoding
-│   │   ├── hounsfield_converter.hpp  # CT pixel to HU conversion
-│   │   └── image_converter.hpp     # ITK↔VTK format conversion
-│   ├── services/                   # Service layer headers
-│   │   ├── render/                 # Oblique reslice renderer
-│   │   ├── measurement/            # Linear, area, volume, ROI, shape tools
-│   │   ├── preprocessing/          # Gaussian, anisotropic, N4, resampler
-│   │   ├── segmentation/           # Threshold, region growing, level set, etc.
-│   │   ├── export/                 # Report, mesh, DICOM SR, data export
-│   │   ├── coordinate/             # MPR coordinate transformer
-│   │   ├── volume_renderer.hpp     # GPU volume rendering with CPU fallback
-│   │   ├── surface_renderer.hpp    # Isosurface extraction and rendering
-│   │   ├── mpr_renderer.hpp        # MPR (Multi-Planar Reconstruction) views
-│   │   └── dicom_*_scu.hpp        # PACS services (Echo, Find, Move, Store)
-│   └── ui/                         # UI headers
-│       ├── panels/                 # PatientBrowser, ToolsPanel, etc.
-│       └── dialogs/                # SettingsDialog, PacsConfigDialog
-├── src/                            # Source Code
-│   ├── core/                       # Core Data Structures
-│   │   ├── dicom/                  # DICOM loading and series assembly
-│   │   ├── image/                  # Image processing and HU conversion
-│   │   └── logging/                # spdlog-based logging
-│   └── services/                   # Service Layer
-│       ├── render/                 # Volume/Surface/MPR/Oblique rendering
-│       ├── measurement/            # Measurement and statistics tools
-│       ├── preprocessing/          # Image filters (Gaussian, N4, etc.)
-│       ├── segmentation/           # Segmentation algorithms and label mgmt
-│       ├── pacs/                   # PACS connectivity (C-ECHO, C-FIND, etc.)
-│       ├── export/                 # Report, mesh, data, video export
-│       ├── flow/                   # 4D Flow MRI analysis
-│       ├── enhanced_dicom/         # Enhanced DICOM IOD parsing
-│       ├── cardiac/                # Cardiac CT/MRI analysis
-│       └── coordinate/             # MPR coordinate transformations
-├── server/                         # Headless Rendering Server
-│   └── src/api/                    # REST + WebSocket route handlers
-├── client/                         # React Web Client
-├── tests/                          # Test Suite
-│   ├── unit/                       # Unit tests (40+ test files)
-│   ├── integration/                # Integration tests
-│   └── data/                       # Test DICOM data
-├── LICENSE
-└── README.md
+├── setup.sh / setup.ps1            # Environment bootstrap scripts
+├── build.sh / build.ps1            # Build and test scripts
+├── docker-compose.yml              # Full stack (server + client + nginx + Redis + PostgreSQL)
+├── config/                         # deployment.yaml configuration templates
+├── include/
+│   ├── core/                       # DICOM loading, series builder, HU & ITK↔VTK conversion
+│   └── services/                   # Render, segmentation, measurement, PACS, flow, cardiac, auth, audit, store
+├── src/
+│   ├── core/                       # Core implementation
+│   └── services/                   # Service layer implementation
+├── server/                         # Headless C++ REST/WebSocket server (main.cpp, Dockerfile, nginx/)
+├── client/                         # React 18 + TypeScript + Vite 8 web frontend
+├── tests/                          # Unit, integration, and concurrency test suites
+├── fuzz/                           # libFuzzer harnesses (ZIP / NRRD parsers)
+├── benchmarks/                     # Performance benchmarks
+├── docs/                           # PRD, SRS, SDS, ARCHITECTURE, checklists, reference, ECOSYSTEM
+└── LICENSE                         # BSD 3-Clause License
 ```
 
 ## Documentation
 
 | Document | Description |
 |----------|-------------|
-| [PRD](docs/PRD.md) | Product Requirements Document - Vision, Goals, Feature Requirements |
-| [SRS](docs/SRS.md) | Software Requirements Specification - Detailed Technical Requirements |
-| [SDS](docs/SDS.md) | Software Design Specification - Architecture and Module Design |
-| [SaMD Checklists](docs/checklists/README.md) | Certification readiness reviews for software, risk, usability, cybersecurity, QMS and MFDS submissions |
-| [Ecosystem Integration](docs/ECOSYSTEM.md) | Position in the 14-repository kcenon ecosystem and dependency matrix |
-| [Reference](docs/reference/README.md) | Technical Reference Documentation - ITK, VTK, pacs_system |
+| [Architecture](docs/ARCHITECTURE.md) | System architecture, module graph, and dependencies |
+| [PRD](docs/PRD.md) | Product Requirements Document |
+| [SRS](docs/SRS.md) | Software Requirements Specification |
+| [SDS](docs/SDS.md) | Software Design Specification |
+| [SaMD Checklists](docs/checklists/README.md) | IEC 62304 / ISO 14971 / cybersecurity / MFDS readiness checklists |
+| [Ecosystem Integration](docs/ECOSYSTEM.md) | Position in the 14-repository kcenon ecosystem |
+| [Reference](docs/reference/README.md) | Technical reference (ITK, VTK, pacs_system, remote visualization) |
+| [Changelog](CHANGELOG.md) | Unreleased changes and security hardening history |
 
 ## Roadmap
 
-```
-v0.1 → v0.2 → v0.3 (MVP) → v0.4 → v0.5 → v0.6 → v0.7 → v1.0
-──────────────────────────────────────────────────────────────────
-Phase 1        Phase 2: Core     Phase 3          Phase 4
-Foundation     Features          Enhancement      Advanced
-```
-
 | Version | Goal | Key Features | Status |
 |---------|------|--------------|--------|
-| v0.3 (MVP) | CT/MRI Viewer | DICOM loading, Volume/Surface rendering, MPR, Presets | ✅ Complete |
-| v0.4 | Core Features | PACS integration, Measurement tools, Basic segmentation, Preprocessing | ✅ Complete |
-| v0.5 | Enhancement | DR/CR viewing, Advanced segmentation, Report generation | ✅ Complete |
-| v0.6 | 4D Flow MRI | Flow DICOM parsing, Velocity field, Streamlines, Hemodynamic analysis | ✅ Complete |
-| v0.7 | Cardiac & Export | Enhanced DICOM, Cardiac CT, Cine MRI, Data export, Project management | ✅ Complete |
-| v1.0 | Release | Stabilization, Performance optimization, User documentation | Next target |
-
-## Target Users
-
-| User | Primary Requirements |
-|------|---------------------|
-| **Radiologists** | CT/MRI interpretation, 3D reconstruction, Measurement/Quantitative analysis |
-| **Researchers/Developers** | Algorithm validation, Segmentation research, API accessibility |
-| **Radiologic Technologists** | DR/CR verification, PACS integration, Simple operation |
+| v0.3 (MVP) | CT/MRI Viewer | DICOM loading, Volume/Surface rendering, MPR, Presets | Complete |
+| v0.4 | Core Features | PACS integration, Measurement, Segmentation, Preprocessing | Complete |
+| v0.5 | Enhancement | DR/CR viewing, Advanced segmentation, Report generation | Complete |
+| v0.6 | 4D Flow MRI | Flow parsing, Velocity field, Streamlines, Hemodynamics | Complete |
+| v0.7 | Cardiac & Server/Web | Enhanced DICOM, Cardiac CT/Cine MRI, Headless Server + React Client | Complete |
+| v1.0 | Official Release | Stabilization, Performance optimization, Certification docs | Next target |
 
 ## Related Projects
 
-- [pacs_system](https://github.com/kcenon/pacs_system) - DICOM Processing and PACS Functionality (kcenon ecosystem)
+- [pacs_system](https://github.com/kcenon/pacs_system) - DICOM Processing and PACS Services (kcenon ecosystem)
 - [dcmtk-docker](https://github.com/kcenon/dcmtk-docker) - Dockerized DCMTK PACS integration test peer (kcenon ecosystem)
 - [kcenon Ecosystem Overview](https://github.com/kcenon/common_system/blob/main/docs/ECOSYSTEM_OVERVIEW.md) - 14-repository kcenon C++20 ecosystem hub
-- [3D Slicer](https://www.slicer.org/) - Medical Image Analysis Platform
-- [MITK](https://www.mitk.org/) - ITK+VTK Integration Framework
-
-## References
-
-- [ITK Documentation](https://itk.org/)
-- [VTK Documentation](https://vtk.org/)
-- [DICOM Standard](https://dicom.nema.org/)
-- [React Documentation](https://react.dev/)
+- [3D Slicer](https://www.slicer.org/) | [MITK](https://www.mitk.org/)
 
 ## License
 
-BSD 3-Clause License - See the [LICENSE](LICENSE) file for details.
-
----
-
-> **Note**: The current version (v0.x.x) is a Pre-release under active development. Official releases will begin from v1.0.0.
+BSD 3-Clause License - see [LICENSE](LICENSE) for details.

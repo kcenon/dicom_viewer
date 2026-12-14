@@ -1,5 +1,7 @@
 # pacs_system Integration Guide
 
+> **Architecture Update Notice (PR #542):** `dicom_viewer` migrated from the originally planned Qt6 desktop UI to a **Headless C++ Rendering Server** (`server/`, Crow REST + WebSocket) paired with a **React 18 / TypeScript / Vite Web Client** (`client/`). Qt6 is no longer a dependency; Qt6 sections below are retained for historical reference. See [docs/ARCHITECTURE.md](../ARCHITECTURE.md) for the current architecture.
+
 > **Last Updated**: 2025-12-31
 > **pacs_system Location**: `/Users/dongcheolshin/Sources/pacs_system`
 > **Version**: Tier 5 (kcenon ecosystem)

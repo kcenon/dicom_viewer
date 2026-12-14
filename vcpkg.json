@@ -4,7 +4,7 @@
     "version": "0.3.0",
     "description": "High-performance DICOM Viewer with 3D Volume Rendering",
     "homepage": "https://github.com/kcenon/dicom_viewer",
-    "license": "MIT",
+    "license": "BSD-3-Clause",
     "dependencies": [
         "spdlog",
         "fmt",

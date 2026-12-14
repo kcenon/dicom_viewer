@@ -1,8 +1,8 @@
 # DICOM Viewer Reference Documentation
 
-> **Version**: 1.0.0
-> **Last Updated**: 2025-12-31
-> **Technology Stack**: ITK, VTK, pacs_system, Qt6
+> **Version**: 0.3.0
+> **Last Updated**: 2026-12-14
+> **Technology Stack**: ITK, VTK, pacs_system, Crow (REST/WS), React 18 / TypeScript
 
 ## Overview
 
@@ -24,10 +24,14 @@
 │         │                   │                        │                 │
 │         └───────────────────┴────────────────────────┘                 │
 │                              │                                         │
-│                     ┌────────┴────────┐                                │
-│                     │      Qt6        │                                │
-│                     │   Application   │                                │
-│                     └─────────────────┘                                │
+│              ┌───────────────┴───────────────┐                         │
+│              │   Headless Rendering Server    │                         │
+│              │   (Crow REST + WebSocket)      │                         │
+│              └───────────────┬───────────────┘                         │
+│                              │                                         │
+│              ┌───────────────┴───────────────┐                         │
+│              │   React Web Client (Browser)   │                         │
+│              └───────────────────────────────┘                         │
 │                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
@@ -40,12 +44,12 @@
 
 | # | Document | Description | Key Topics |
 |---|----------|-------------|------------|
-| 01 | [ITK Overview](01-itk-overview.md) | ITK 아키텍처 및 API | 데이터플로우 파이프라인, 분할, 정합, DICOM 처리 |
-| 02 | [VTK Overview](02-vtk-overview.md) | VTK 아키텍처 및 API | 볼륨 렌더링, 표면 렌더링, MPR, Qt 통합 |
-| 03 | [ITK-VTK Integration](03-itk-vtk-integration.md) | ITK-VTK 통합 가이드 | 데이터 변환, 좌표계, 통합 파이프라인 |
-| 04 | [DICOM Pipeline](04-dicom-pipeline.md) | 의료영상 처리 파이프라인 | 전처리, 분할, 정합, 측정, 표면 추출 |
-| 05 | [pacs_system Integration](05-pacs-integration.md) | pacs_system 연동 | DICOM 파일 처리, 네트워크 서비스, 변환 |
-| 06 | [GUI Framework Comparison](06-gui-framework-comparison.md) | C++ GUI 프레임워크 비교 분석 | Qt, Dear ImGui, wxWidgets, GTK, FLTK, VTK 통합 |
+| 01 | [ITK Overview](01-itk-overview.kr.md) | ITK 아키텍처 및 API | 데이터플로우 파이프라인, 분할, 정합, DICOM 처리 |
+| 02 | [VTK Overview](02-vtk-overview.kr.md) | VTK 아키텍처 및 API | 볼륨 렌더링, 표면 렌더링, MPR, 오프스크린 렌더링 |
+| 03 | [ITK-VTK Integration](03-itk-vtk-integration.kr.md) | ITK-VTK 통합 가이드 | 데이터 변환, 좌표계, 통합 파이프라인 |
+| 04 | [DICOM Pipeline](04-dicom-pipeline.kr.md) | 의료영상 처리 파이프라인 | 전처리, 분할, 정합, 측정, 표면 추출 |
+| 05 | [pacs_system Integration](05-pacs-integration.kr.md) | pacs_system 연동 | DICOM 파일 처리, 네트워크 서비스, 변환 |
+| 06 | [GUI Framework Comparison](06-gui-framework-comparison.kr.md) | 과거 C++ GUI 프레임워크 비교 분석 | 웹 클라이언트 전환(#542) 이전의 데스크톱 UI 검토 문서 |
 | 07 | [Remote Visualization](07-remote-visualization.kr.md) | 서버 사이드 렌더링 아키텍처 | VTK 스트리밍, WebSocket, 적응형 품질, 플랫폼 독립 뷰잉 |
 
 ---
@@ -56,10 +60,10 @@
 
 ```bash
 # 필수 의존성 설치 (macOS)
-brew install itk vtk qt@6
+brew install itk vtk gdcm fftw spdlog fmt nlohmann-json openssl@3 googletest expat
 
-# vcpkg 사용 시
-vcpkg install itk[vtk] vtk[qt] qt6
+# vcpkg 매니페스트 모드 사용 시 (저장소 vcpkg.json 참조)
+vcpkg install
 ```
 
 ### 2. 기본 구조
@@ -112,7 +116,7 @@ volumeMapper->SetInputData(connector->GetOutput());
 │   ✓ Segmentation                ✓ Surface Rendering             │
 │   ✓ Registration                ✓ MPR Visualization             │
 │   ✓ Spatial Transforms          ✓ Interactive Widgets           │
-│   ✓ Medical-specific            ✓ GUI Integration (Qt)          │
+│   ✓ Medical-specific            ✓ Offscreen Frame Rendering     │
 │     algorithms                  ✓ Mesh Processing               │
 │                                                                 │
 │   Use pacs_system for:                                          │
@@ -156,25 +160,24 @@ volumeMapper->SetInputData(connector->GetOutput());
 cmake_minimum_required(VERSION 3.20)
 project(dicom_viewer)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 
 # Find packages
-find_package(pacs_system REQUIRED)
 find_package(ITK REQUIRED COMPONENTS ITKCommon ITKIOImageBase ITKIOGDCM ITKVtkGlue)
-find_package(VTK REQUIRED COMPONENTS CommonCore RenderingCore RenderingVolumeOpenGL2 GUISupportQt)
-find_package(Qt6 REQUIRED COMPONENTS Widgets OpenGLWidgets)
+find_package(VTK REQUIRED COMPONENTS CommonCore RenderingCore RenderingVolumeOpenGL2)
+find_package(OpenSSL REQUIRED)
+find_package(ZLIB REQUIRED)
 
 include(${ITK_USE_FILE})
 
-add_executable(dicom_viewer main.cpp)
+add_executable(dicom_viewer server/src/main.cpp)
 
 target_link_libraries(dicom_viewer PRIVATE
-    pacs::pacs_core
-    pacs::pacs_encoding
     ${ITK_LIBRARIES}
     ${VTK_LIBRARIES}
-    Qt6::Widgets
-    Qt6::OpenGLWidgets
+    OpenSSL::SSL
+    OpenSSL::Crypto
+    ZLIB::ZLIB
 )
 
 vtk_module_autoinit(TARGETS dicom_viewer MODULES ${VTK_LIBRARIES})

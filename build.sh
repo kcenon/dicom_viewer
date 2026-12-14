@@ -127,7 +127,7 @@ preflight_check() {
 
     # 4. Optional package warnings (non-blocking)
     if [[ "$(uname -s)" == "Darwin" ]] && command -v brew &>/dev/null; then
-        for pkg in qt@6 vtk itk; do
+        for pkg in vtk itk openssl@3; do
             if ! brew list "${pkg}" &>/dev/null; then
                 echo "  [warn] ${pkg} not found via Homebrew"
                 echo "         Install: brew install ${pkg}"

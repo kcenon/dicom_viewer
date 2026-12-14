@@ -8,18 +8,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Security
 
-- Migrate JWT access token storage from localStorage to httpOnly cookies (#547).
+- Harden ZIP and NRRD parsers: verify STORE CRC32, reject path traversal and duplicate central-directory entries, guard deflate expansion ratio and maximum file size, and add libFuzzer targets plus unit tests (#576, #577, #579).
+- Add authentication checks to WebSocket viewport streaming connections (#564).
+- Sanitize LDAP filter inputs against injection attacks (#563).
+- Migrate JWT access token storage from localStorage to httpOnly cookies (#547, #557).
   Login, refresh, and logout endpoints now set `access_token` as an
   `HttpOnly; Secure; SameSite=Strict` cookie, eliminating XSS token theft.
   The client no longer stores the JWT in localStorage or sessionStorage.
   A CSRF double-submit cookie pattern (`csrf_token` cookie + `X-CSRF-Token`
   header) protects state-changing requests (POST/PUT/DELETE).
-- Remove unauthenticated fallback when JWT validator is null (#546).
+- Remove unauthenticated fallback when JWT validator is null (#546, #556).
   `JwtMiddleware` now returns HTTP 500 (fail-closed) instead of granting
   anonymous access when the validator pointer is not set. A startup guard
   in `main.cpp` prevents the server from launching without a valid
   JWT validator.
-- Implement OIDC JWKS signature verification in `OidcAuthProvider::validateToken()` (#545).
+- Implement OIDC JWKS signature verification in `OidcAuthProvider::validateToken()` (#545, #555).
   Previously only performed structural JWT validation (decode + expiry check);
   now fetches the provider's JWKS endpoint, caches keys with configurable
   refresh interval (`jwksRefreshIntervalSeconds`), and cryptographically
@@ -27,6 +30,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Add `MeasurementPanel` and series-level browsing in `PatientBrowser` for the React web client (#561, #566).
+- Add SaMD certification readiness checklists (`docs/checklists/`) (#572).
+- Add headless diagnostic soak CI workflow with blocking mode on scheduled runs (#576, #578).
+- Add interleaved A/B performance benchmark workflow and migrate macOS CI runner from `macos-14` to `macos-15` (#575).
+- Add `docs/ECOSYSTEM.md` and restore `Status: active` documentation alignment (#580).
 - `GET /api/v1/auth/csrf-token` endpoint for obtaining a fresh CSRF token pair.
 - `GET /api/v1/auth/me` endpoint for cookie-based session verification on
   page load.

@@ -33,17 +33,22 @@ dicom_viewer는 영상의학 전문의와 연구자를 위한 고성능 의료 �
 
 ## 시스템 구조
 
-### 3계층 아키텍처
+### 4계층 Server-Client 아키텍처
+
+> **아키텍처 변경 안내:** PR #542에서 Qt6 데스크톱 UI(`include/ui/`, `src/ui/`)가 제거되고, 헤드리스 C++ 렌더링 서버(`server/`, Crow REST + WebSocket)와 브라우저 기반 React 18 / TypeScript 웹 클라이언트(`client/`) 아키텍처로 전환되었습니다.
 
 ```
 +-----------------------------------------------------------+
-|  프레젠테이션 레이어 (Qt6)                                  |
-|  MainWindow, Viewports, Panels, Dialogs                   |
+|  웹 클라이언트 레이어 (React 18 + TypeScript + Vite)       |
+|  Browser UI, PatientBrowser, Viewport, MeasurementPanel   |
 +-----------------------------------------------------------+
-|  서비스 레이어 (12개 모듈)                                  |
+|  서버 API 레이어 (Crow REST + WebSocket)                   |
+|  Auth/JWT+CSRF, Study, Render, Segmentation, Measurement  |
++-----------------------------------------------------------+
+|  서비스 레이어                                             |
 |  Render, Segmentation, Measurement, Preprocessing,        |
 |  PACS, Export, Flow, Cardiac, Enhanced DICOM,             |
-|  Coordinate                                               |
+|  Coordinate, Auth, Audit, Store, Config                   |
 +-----------------------------------------------------------+
 |  코어 / 데이터 레이어                                      |
 |  DicomLoader, SeriesBuilder, ImageConverter,               |
@@ -64,29 +69,35 @@ dicom_viewer/
 │   │   ├── transfer_syntax_decoder.hpp
 │   │   ├── project_manager.hpp
 │   │   └── data_serializer.hpp
-│   ├── services/               # 서비스 레이어 (12개 모듈)
-│   │   ├── render/
-│   │   ├── segmentation/
-│   │   ├── measurement/
-│   │   ├── preprocessing/
-│   │   ├── export/
-│   │   ├── flow/
-│   │   ├── enhanced_dicom/
-│   │   ├── cardiac/
-│   │   └── coordinate/
-│   └── ui/                     # Qt6 UI 컴포넌트
-│       ├── panels/
-│       ├── dialogs/
-│       └── widgets/
+│   └── services/               # 서비스 레이어 모듈
+│       ├── render/
+│       ├── segmentation/
+│       ├── measurement/
+│       ├── preprocessing/
+│       ├── export/
+│       ├── flow/
+│       ├── enhanced_dicom/
+│       ├── cardiac/
+│       ├── coordinate/
+│       ├── auth/
+│       ├── audit/
+│       ├── store/
+│       └── config/
 ├── src/                        # 구현 파일 (include/ 구조를 미러링)
-│   ├── app/main.cpp
 │   ├── core/
-│   ├── services/
-│   └── ui/
+│   └── services/
+├── server/                     # 헤드리스 C++ REST/WebSocket 렌더링 서버
+│   ├── CMakeLists.txt
+│   ├── Dockerfile
+│   ├── nginx/
+│   └── src/
+├── client/                     # React 18 + TypeScript + Vite 웹 클라이언트
+├── config/                     # deployment.yaml 설정 템플릿
 ├── tests/
 │   ├── unit/
 │   ├── integration/
 │   └── test_utils/
+├── fuzz/                       # libFuzzer 타깃 (ZIP, NRRD 파서)
 ├── docs/                       # 문서 (PRD, SRS, SDS, Architecture)
 └── benchmarks/                 # 성능 벤치마크
 ```
@@ -94,10 +105,10 @@ dicom_viewer/
 ### 의존성 다이어그램
 
 ```
-dicom_viewer (실행 파일)
+dicom_viewer (헤드리스 서버 실행 파일)
     │
-    ├── dicom_viewer_ui ─────── Qt6 (Widgets, OpenGL, Concurrent)
-    │   ├── render_service ──── VTK (RenderingVolume, InteractionWidgets)
+    ├── server API ──────────── Crow (REST + WebSocket, standalone asio)
+    │   ├── render_service ──── VTK (RenderingVolume, Offscreen)
     │   ├── segmentation_service ── ITK (Segmentation, LevelSets)
     │   ├── measurement_service
     │   ├── preprocessing_service ── ITK (Filtering), FFTW3
@@ -106,6 +117,7 @@ dicom_viewer (실행 파일)
     │   ├── flow_service
     │   ├── cardiac_service
     │   ├── enhanced_dicom_service ── GDCM
+    │   ├── auth/audit/store ── OpenSSL 3.x, jwt-cpp, libcurl, Redis, PostgreSQL
     │   └── coordinate_service
     │
     ├── dicom_viewer_core ───── ITK (IO, GDCM), zlib
@@ -460,11 +472,16 @@ private:
 
 | 라이브러리 | 버전 | 용도 |
 |-----------|------|------|
-| Qt6 | 6.5+ | UI 프레임워크 (Widgets, OpenGL, Concurrent) |
-| VTK | 9.3+ | 3D 시각화 및 볼륨 렌더링 |
+| Crow + standalone Asio | FetchContent | 헤드리스 HTTP REST + WebSocket 서버 API (`CROW_ENABLE_SSL=OFF`, 리버스 프록시에서 TLS 종단) |
+| React + TypeScript + Vite | 18 / 5.5 / 8.4 | `client/` 브라우저 웹 클라이언트 |
+| VTK | 9.3+ | 3D 시각화 및 오프스크린 볼륨 렌더링 |
 | ITK | 5.4+ | 의료 영상 처리 및 DICOM I/O |
 | GDCM | - | 저수준 DICOM 태그 파싱 (Enhanced DICOM) |
 | FFTW3 | - | N4 바이어스 필드 보정용 FFT |
+| OpenSSL | 3.x | TLS / 암호화 연산 및 JWKS/JWT 지원 |
+| jwt-cpp | - | JWT 토큰 검증 및 OIDC RS256/JWKS 지원 |
+| libcurl | - | `OidcAuthProvider` HTTPS JWKS 조회 (선택) |
+| hiredis / libpq | - | Redis 세션 저장소 및 PostgreSQL HIPAA 감사 싱크 (선택) |
 | spdlog | - | 고성능 로깅 |
 | fmt | - | 문자열 포매팅 |
 | nlohmann_json | - | JSON 직렬화 |

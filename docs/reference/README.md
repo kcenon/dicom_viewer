@@ -1,8 +1,8 @@
 # DICOM Viewer Reference Documentation
 
-> **Version**: 1.0.0
-> **Last Updated**: 2025-12-31
-> **Technology Stack**: ITK, VTK, pacs_system, Qt6
+> **Version**: 0.3.0
+> **Last Updated**: 2026-12-14
+> **Technology Stack**: ITK, VTK, pacs_system, Crow (REST/WS), React 18 / TypeScript
 
 ## Overview
 
@@ -24,10 +24,14 @@ This document provides foundational knowledge for implementing MRI/CT medical im
 │         │                   │                        │                 │
 │         └───────────────────┴────────────────────────┘                 │
 │                              │                                         │
-│                     ┌────────┴────────┐                                │
-│                     │      Qt6        │                                │
-│                     │   Application   │                                │
-│                     └─────────────────┘                                │
+│              ┌───────────────┴───────────────┐                         │
+│              │   Headless Rendering Server    │                         │
+│              │   (Crow REST + WebSocket)      │                         │
+│              └───────────────┬───────────────┘                         │
+│                              │                                         │
+│              ┌───────────────┴───────────────┐                         │
+│              │   React Web Client (Browser)   │                         │
+│              └───────────────────────────────┘                         │
 │                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
@@ -41,11 +45,11 @@ This document provides foundational knowledge for implementing MRI/CT medical im
 | # | Document | Description | Key Topics |
 |---|----------|-------------|------------|
 | 01 | [ITK Overview](01-itk-overview.md) | ITK Architecture and API | Dataflow Pipeline, Segmentation, Registration, DICOM Processing |
-| 02 | [VTK Overview](02-vtk-overview.md) | VTK Architecture and API | Volume Rendering, Surface Rendering, MPR, Qt Integration |
+| 02 | [VTK Overview](02-vtk-overview.md) | VTK Architecture and API | Volume Rendering, Surface Rendering, MPR, Offscreen Rendering |
 | 03 | [ITK-VTK Integration](03-itk-vtk-integration.md) | ITK-VTK Integration Guide | Data Conversion, Coordinate Systems, Integrated Pipeline |
 | 04 | [DICOM Pipeline](04-dicom-pipeline.md) | Medical Image Processing Pipeline | Preprocessing, Segmentation, Registration, Measurement, Surface Extraction |
 | 05 | [pacs_system Integration](05-pacs-integration.md) | pacs_system Integration | DICOM File Processing, Network Services, Conversion |
-| 06 | [GUI Framework Comparison](06-gui-framework-comparison.md) | C++ GUI Framework Analysis | Qt, Dear ImGui, wxWidgets, GTK, FLTK, VTK Integration |
+| 06 | [GUI Framework Comparison](06-gui-framework-comparison.md) | Historical C++ GUI Framework Analysis | Pre-web-client desktop UI evaluation (superseded by React web client in #542) |
 | 07 | [Remote Visualization](07-remote-visualization.md) | Server-Side Rendering Architecture | VTK Streaming, WebSocket, Adaptive Quality, Platform-Independent Viewing |
 
 ---
@@ -56,10 +60,10 @@ This document provides foundational knowledge for implementing MRI/CT medical im
 
 ```bash
 # Install required dependencies (macOS)
-brew install itk vtk qt@6
+brew install itk vtk gdcm fftw spdlog fmt nlohmann-json openssl@3 googletest expat
 
-# Using vcpkg
-vcpkg install itk[vtk] vtk[qt] qt6
+# Using vcpkg manifest mode (see repository vcpkg.json)
+vcpkg install
 ```
 
 ### 2. Basic Structure
@@ -112,7 +116,7 @@ volumeMapper->SetInputData(connector->GetOutput());
 │   ✓ Segmentation                ✓ Surface Rendering             │
 │   ✓ Registration                ✓ MPR Visualization             │
 │   ✓ Spatial Transforms          ✓ Interactive Widgets           │
-│   ✓ Medical-specific            ✓ GUI Integration (Qt)          │
+│   ✓ Medical-specific            ✓ Offscreen Frame Rendering     │
 │     algorithms                  ✓ Mesh Processing               │
 │                                                                 │
 │   Use pacs_system for:                                          │
@@ -156,25 +160,24 @@ volumeMapper->SetInputData(connector->GetOutput());
 cmake_minimum_required(VERSION 3.20)
 project(dicom_viewer)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 
 # Find packages
-find_package(pacs_system REQUIRED)
 find_package(ITK REQUIRED COMPONENTS ITKCommon ITKIOImageBase ITKIOGDCM ITKVtkGlue)
-find_package(VTK REQUIRED COMPONENTS CommonCore RenderingCore RenderingVolumeOpenGL2 GUISupportQt)
-find_package(Qt6 REQUIRED COMPONENTS Widgets OpenGLWidgets)
+find_package(VTK REQUIRED COMPONENTS CommonCore RenderingCore RenderingVolumeOpenGL2)
+find_package(OpenSSL REQUIRED)
+find_package(ZLIB REQUIRED)
 
 include(${ITK_USE_FILE})
 
-add_executable(dicom_viewer main.cpp)
+add_executable(dicom_viewer server/src/main.cpp)
 
 target_link_libraries(dicom_viewer PRIVATE
-    pacs::pacs_core
-    pacs::pacs_encoding
     ${ITK_LIBRARIES}
     ${VTK_LIBRARIES}
-    Qt6::Widgets
-    Qt6::OpenGLWidgets
+    OpenSSL::SSL
+    OpenSSL::Crypto
+    ZLIB::ZLIB
 )
 
 vtk_module_autoinit(TARGETS dicom_viewer MODULES ${VTK_LIBRARIES})
