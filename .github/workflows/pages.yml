@@ -74,6 +74,8 @@ jobs:
         run: bundle exec jekyll build --baseurl "/dicom_viewer"
         env:
           JEKYLL_ENV: production
+          PAGES_REPO_NWO: ${{ github.repository }}
+          JEKYLL_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload artifact
         if: github.event_name != 'pull_request'
