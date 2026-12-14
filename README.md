@@ -1,8 +1,6 @@
-> Status: archived 2026-09. No further maintenance; kept for reference.
->
-> Performance figures and feature claims in this README were written during active development and have not been re-verified.
-
 # DICOM Viewer
+
+**Status: active** | **Source version:** 0.3.0 (no tagged release published yet)
 
 > **High-Performance Medical Image Viewer** - CT/MRI 3D Volume Rendering and MPR View Support
 
@@ -245,17 +243,17 @@ brew install qt@6 vtk itk gdcm fftw spdlog fmt nlohmann-json googletest expat
 
 ### Ecosystem Dependencies
 
-DICOM Viewer depends on the [kcenon](https://github.com/kcenon) ecosystem libraries. These must be cloned as sibling directories:
+DICOM Viewer sits at **Tier 6** of the 14-repository [kcenon](https://github.com/kcenon) ecosystem. It requires `pacs_system` and its transitive Core stack (cloned as sibling directories), optionally uses `monitoring_system` and `database_system` via `pacs_system`, and connects to `pacs_system` and `dcmtk-docker` as DICOM PACS peers.
 
 ```
 parent_directory/
-├── common_system/        # Shared utilities
-├── container_system/     # Thread-safe containers
-├── thread_system/        # Thread pool and task scheduling
-├── logger_system/        # Logging infrastructure
-├── network_system/       # Network abstractions
-├── pacs_system/          # DICOM network operations (must be built)
-└── dicom_viewer/         # This project
+├── common_system/        # Tier 0: Foundation interfaces and utilities
+├── container_system/     # Tier 1: Type-safe containers
+├── thread_system/        # Tier 1: Thread pools and task scheduling
+├── logger_system/        # Tier 2: Async logging infrastructure
+├── network_system/       # Tier 4: Zero-Asio C++20 networking
+├── pacs_system/          # Tier 5: DICOM network operations (must be built)
+└── dicom_viewer/         # Tier 6: This project
 ```
 
 | Repository | URL |
@@ -267,7 +265,7 @@ parent_directory/
 | network_system | https://github.com/kcenon/network_system |
 | pacs_system | https://github.com/kcenon/pacs_system |
 
-> **Note**: `./setup.sh` clones all repositories and builds pacs_system automatically.
+> **Note**: `./setup.sh` clones all repositories and builds `pacs_system` automatically. See [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md) for the full dependency matrix and [kcenon Ecosystem Overview](https://github.com/kcenon/common_system/blob/main/docs/ECOSYSTEM_OVERVIEW.md) for the 14-repository ecosystem overview.
 
 ### Manual Setup
 
@@ -413,6 +411,7 @@ dicom_viewer/
 | [SRS](docs/SRS.md) | Software Requirements Specification - Detailed Technical Requirements |
 | [SDS](docs/SDS.md) | Software Design Specification - Architecture and Module Design |
 | [SaMD Checklists](docs/checklists/README.md) | Certification readiness reviews for software, risk, usability, cybersecurity, QMS and MFDS submissions |
+| [Ecosystem Integration](docs/ECOSYSTEM.md) | Position in the 14-repository kcenon ecosystem and dependency matrix |
 | [Reference](docs/reference/README.md) | Technical Reference Documentation - ITK, VTK, pacs_system |
 
 ## Roadmap
@@ -444,6 +443,8 @@ Foundation     Features          Enhancement      Advanced
 ## Related Projects
 
 - [pacs_system](https://github.com/kcenon/pacs_system) - DICOM Processing and PACS Functionality (kcenon ecosystem)
+- [dcmtk-docker](https://github.com/kcenon/dcmtk-docker) - Dockerized DCMTK PACS integration test peer (kcenon ecosystem)
+- [kcenon Ecosystem Overview](https://github.com/kcenon/common_system/blob/main/docs/ECOSYSTEM_OVERVIEW.md) - 14-repository kcenon C++20 ecosystem hub
 - [3D Slicer](https://www.slicer.org/) - Medical Image Analysis Platform
 - [MITK](https://www.mitk.org/) - ITK+VTK Integration Framework
 

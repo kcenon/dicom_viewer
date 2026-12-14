@@ -1,5 +1,7 @@
 # DICOM Viewer
 
+**Status: active** | **Source version:** 0.3.0 (no tagged release published yet)
+
 > **고성능 의료 영상 뷰어** - CT/MRI 3D 볼륨 렌더링 및 MPR 뷰 지원
 
 [![Version](https://img.shields.io/badge/version-0.3.0--pre-orange)](https://github.com)
@@ -172,6 +174,12 @@ brew install itk vtk qt@6 fftw spdlog fmt nlohmann-json
 vcpkg install itk[vtk] vtk[qt] qt6 fftw3 spdlog fmt nlohmann-json
 ```
 
+### 에코시스템 의존성
+
+DICOM Viewer는 14개 저장소로 구성된 [kcenon](https://github.com/kcenon) 에코시스템의 **Tier 6** 애플리케이션입니다. [pacs_system](https://github.com/kcenon/pacs_system)과 그 전이적 Core 스택(`common_system`, `thread_system`, `container_system`, `logger_system`, `network_system`)을 필수로 사용하며, `pacs_system`을 통해 `monitoring_system` 및 `database_system`을 선택적으로 연동합니다. PACS 연동 및 상호운용성 테스트 대상은 `pacs_system`과 [dcmtk-docker](https://github.com/kcenon/dcmtk-docker)입니다.
+
+자세한 의존성 매트릭스는 [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md), 전체 14개 저장소 개요는 [kcenon Ecosystem Overview](https://github.com/kcenon/common_system/blob/main/docs/ECOSYSTEM_OVERVIEW.md)를 참조하세요.
+
 ### 빌드
 
 ```bash
@@ -245,6 +253,7 @@ dicom_viewer/
 | [SRS](docs/SRS.md) | 소프트웨어 요구사항 명세서 - 상세 기술 요구사항 |
 | [SDS](docs/SDS.md) | 소프트웨어 설계 명세서 - 아키텍처 및 모듈 설계 |
 | [SaMD Checklists (English)](docs/checklists/README.md) | SaMD 인증 준비 체크리스트 및 검토 기록 양식 |
+| [Ecosystem Integration](docs/ECOSYSTEM.md) | 14개 저장소 kcenon 에코시스템 내 위치 및 의존성 매트릭스 |
 | [Reference](docs/reference/README.md) | 기술 참조 문서 - ITK, VTK, pacs_system |
 
 ## 로드맵
@@ -273,7 +282,9 @@ Foundation     Features          Enhancement
 
 ## 관련 프로젝트
 
-- [pacs_system](https://github.com) - DICOM 처리 및 PACS 기능 (kcenon 에코시스템)
+- [pacs_system](https://github.com/kcenon/pacs_system) - DICOM 처리 및 PACS 기능 (kcenon 에코시스템)
+- [dcmtk-docker](https://github.com/kcenon/dcmtk-docker) - Docker 기반 DCMTK PACS 통합 테스트 피어 (kcenon 에코시스템)
+- [kcenon Ecosystem Overview](https://github.com/kcenon/common_system/blob/main/docs/ECOSYSTEM_OVERVIEW.md) - 14개 저장소 kcenon C++20 에코시스템 허브
 - [3D Slicer](https://www.slicer.org/) - 의료 영상 분석 플랫폼
 - [MITK](https://www.mitk.org/) - ITK+VTK 통합 프레임워크
 
