@@ -710,7 +710,7 @@ else()
     FetchContent_Declare(
         Crow
         GIT_REPOSITORY https://github.com/CrowCpp/Crow.git
-        GIT_TAG        master
+        GIT_TAG        v1.3.5
         GIT_SHALLOW    TRUE
     )
     set(CROW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)

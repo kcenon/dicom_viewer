@@ -30,7 +30,7 @@ jobs:
       # 1. Checkout
       # ---------------------------------------------------------------
       - name: Checkout dicom_viewer
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # ---------------------------------------------------------------
       # 2. Install all dependencies via Homebrew (pre-built bottles)
@@ -79,7 +79,7 @@ jobs:
       # 4. Build pacs_system (produces static libs in build/lib/)
       # ---------------------------------------------------------------
       - name: Cache pacs_system build
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/../pacs_system/build
           key: pacs-build-${{ runner.os }}-${{ runner.arch }}-v2
@@ -178,7 +178,7 @@ jobs:
           fail_on: "test failures"
 
       - name: Upload test artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: test-results-${{ github.sha }}
