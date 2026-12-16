@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "duration_seconds": 1800,
-  "warmup_seconds": 120,
-  "sample_seconds": 5,
+  "duration_seconds": 86400,
+  "warmup_seconds": 600,
+  "sample_seconds": 10,
   "shutdown_timeout_seconds": 30,
   "limits": {
     "rss_growth_mb_after_warmup": 64.0,

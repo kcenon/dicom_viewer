@@ -44,10 +44,10 @@ jobs:
 
     steps:
       - name: Checkout dicom_viewer
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Checkout common_system headers
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: kcenon/common_system
           path: common_system
@@ -87,7 +87,7 @@ jobs:
 
       - name: Upload crash artifacts
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fuzz-artifacts-${{ matrix.target }}
           path: |
