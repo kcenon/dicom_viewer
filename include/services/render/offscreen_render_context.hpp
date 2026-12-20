@@ -128,6 +128,13 @@ public:
      */
     [[nodiscard]] std::vector<uint8_t> captureFrame();
 
+    /**
+     * @brief Render the scene and capture the frame into a caller-owned buffer
+     * @param outBuffer Output buffer reused across frames to avoid allocations
+     * @return True if frame was captured, false if uninitialized or OpenGL unavailable
+     */
+    bool captureFrame(std::vector<uint8_t>& outBuffer);
+
 private:
     class Impl;
     std::unique_ptr<Impl> impl_;

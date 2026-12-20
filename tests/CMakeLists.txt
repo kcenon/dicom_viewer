@@ -908,6 +908,7 @@ add_executable(velocity_field_assembler_test
 
 target_link_libraries(velocity_field_assembler_test PRIVATE
     flow_service
+    ${GDCM_LIBRARIES}
     GTest::gtest
     GTest::gtest_main
 )
@@ -1181,6 +1182,7 @@ add_executable(dicom_loader_test
 
 target_link_libraries(dicom_loader_test PRIVATE
     dicom_viewer_core
+    ${GDCM_LIBRARIES}
     GTest::gtest
     GTest::gtest_main
 )

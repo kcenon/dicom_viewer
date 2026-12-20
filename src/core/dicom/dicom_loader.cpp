@@ -34,6 +34,7 @@
 #include <cmath>
 #include <format>
 #include <map>
+#include <set>
 #include <sstream>
 
 #include <kcenon/common/logging/log_macros.h>
@@ -79,14 +80,16 @@ DicomLoader::loadFile(const std::filesystem::path& filePath)
     }
 
     try {
+        auto gdcmIO = itk::GDCMImageIO::New();
         using ReaderType = itk::ImageFileReader<itk::Image<short, 2>>;
         auto reader = ReaderType::New();
         reader->SetFileName(filePath.string());
-        reader->SetImageIO(impl_->gdcmIO);
-        reader->Update();
+        reader->SetImageIO(gdcmIO);
+        reader->UpdateOutputInformation();
+        impl_->gdcmIO = gdcmIO;
 
         // Extract metadata from GDCM dictionary
-        const auto& dictionary = impl_->gdcmIO->GetMetaDataDictionary();
+        const auto& dictionary = gdcmIO->GetMetaDataDictionary();
 
         auto getString = [&dictionary](const std::string& key) -> std::string {
             std::string value;
@@ -110,18 +113,17 @@ DicomLoader::loadFile(const std::filesystem::path& filePath)
         metadata_.seriesDescription = getString("0008|103e");
         metadata_.modality = getString("0008|0060");
 
-        metadata_.rows = impl_->gdcmIO->GetDimensions(1);
-        metadata_.columns = impl_->gdcmIO->GetDimensions(0);
-        metadata_.bitsAllocated = impl_->gdcmIO->GetComponentSize() * 8;
+        metadata_.rows = gdcmIO->GetDimensions(1);
+        metadata_.columns = gdcmIO->GetDimensions(0);
+        metadata_.bitsAllocated = gdcmIO->GetComponentSize() * 8;
 
         // Pixel spacing
-        auto spacing = impl_->gdcmIO->GetSpacing(0);
-        metadata_.pixelSpacingX = impl_->gdcmIO->GetSpacing(0);
-        metadata_.pixelSpacingY = impl_->gdcmIO->GetSpacing(1);
+        metadata_.pixelSpacingX = gdcmIO->GetSpacing(0);
+        metadata_.pixelSpacingY = gdcmIO->GetSpacing(1);
 
         // Rescale parameters
-        metadata_.rescaleSlope = impl_->gdcmIO->GetRescaleSlope();
-        metadata_.rescaleIntercept = impl_->gdcmIO->GetRescaleIntercept();
+        metadata_.rescaleSlope = gdcmIO->GetRescaleSlope();
+        metadata_.rescaleIntercept = gdcmIO->GetRescaleIntercept();
 
         LOG_INFO(std::format("Loaded DICOM: {}x{}, {}", metadata_.columns, metadata_.rows, metadata_.modality));
         return metadata_;
@@ -157,40 +159,93 @@ std::vector<double> parseMultiValueDouble(const std::string& str)
     return values;
 }
 
-/// Extract slice information from DICOM metadata dictionary
-SliceInfo extractSliceInfo(const std::filesystem::path& filePath,
-                           itk::GDCMImageIO::Pointer gdcmIO)
+/// Trim leading and trailing whitespace/null padding from a DICOM string
+std::string trimDicomString(const std::string& value)
+{
+    size_t start = 0;
+    while (start < value.size() &&
+           (value[start] == ' ' || value[start] == '\t' ||
+            value[start] == '\r' || value[start] == '\n' ||
+            value[start] == '\0')) {
+        ++start;
+    }
+    size_t end = value.size();
+    while (end > start &&
+           (value[end - 1] == ' ' || value[end - 1] == '\t' ||
+            value[end - 1] == '\r' || value[end - 1] == '\n' ||
+            value[end - 1] == '\0')) {
+        --end;
+    }
+    return value.substr(start, end - start);
+}
+
+/// Extract slice information using metadata-only tag reads (no pixel decoding)
+SliceInfo extractSliceInfo(const std::filesystem::path& filePath)
 {
     SliceInfo info;
     info.filePath = filePath;
 
-    using ReaderType = itk::ImageFileReader<itk::Image<short, 2>>;
-    auto reader = ReaderType::New();
-    reader->SetFileName(filePath.string());
-    reader->SetImageIO(gdcmIO);
-
-    try {
-        reader->Update();
-    } catch (...) {
-        return info;
-    }
-
-    const auto& dictionary = gdcmIO->GetMetaDataDictionary();
-
-    auto getString = [&dictionary](const std::string& key) -> std::string {
-        std::string value;
-        itk::ExposeMetaData<std::string>(dictionary, key, value);
-        // Trim whitespace
-        size_t start = value.find_first_not_of(" \t\r\n");
-        size_t end = value.find_last_not_of(" \t\r\n");
-        if (start != std::string::npos && end != std::string::npos) {
-            return value.substr(start, end - start + 1);
-        }
-        return "";
+    static const gdcm::Tag kInstanceNumberTag{0x0020, 0x0013};
+    static const gdcm::Tag kImagePositionTag{0x0020, 0x0032};
+    static const gdcm::Tag kImageOrientationTag{0x0020, 0x0037};
+    static const gdcm::Tag kSliceLocationTag{0x0020, 0x1041};
+    static const std::set<gdcm::Tag> kSliceInfoTags = {
+        kInstanceNumberTag,
+        kImagePositionTag,
+        kImageOrientationTag,
+        kSliceLocationTag,
     };
 
+    std::string positionStr;
+    std::string orientationStr;
+    std::string sliceLocStr;
+    std::string instanceStr;
+
+    gdcm::Reader reader;
+    reader.SetFileName(filePath.string().c_str());
+    if (reader.ReadSelectedTags(kSliceInfoTags, true)) {
+        const auto& ds = reader.GetFile().GetDataSet();
+        auto readTagStr = [&ds](const gdcm::Tag& tag) -> std::string {
+            if (!ds.FindDataElement(tag)) {
+                return "";
+            }
+            const auto& de = ds.GetDataElement(tag);
+            if (de.IsEmpty() || de.GetByteValue() == nullptr) {
+                return "";
+            }
+            return trimDicomString(std::string(
+                de.GetByteValue()->GetPointer(),
+                de.GetByteValue()->GetLength()));
+        };
+
+        positionStr = readTagStr(kImagePositionTag);
+        orientationStr = readTagStr(kImageOrientationTag);
+        sliceLocStr = readTagStr(kSliceLocationTag);
+        instanceStr = readTagStr(kInstanceNumberTag);
+    } else {
+        // Metadata-only ITK fallback without pixel decompression
+        auto gdcmIO = itk::GDCMImageIO::New();
+        gdcmIO->SetFileName(filePath.string());
+        try {
+            gdcmIO->ReadImageInformation();
+        } catch (...) {
+            return info;
+        }
+
+        const auto& dictionary = gdcmIO->GetMetaDataDictionary();
+        auto getString = [&dictionary](const std::string& key) -> std::string {
+            std::string value;
+            itk::ExposeMetaData<std::string>(dictionary, key, value);
+            return trimDicomString(value);
+        };
+
+        positionStr = getString("0020|0032");
+        orientationStr = getString("0020|0037");
+        sliceLocStr = getString("0020|1041");
+        instanceStr = getString("0020|0013");
+    }
+
     // Image Position Patient (0020,0032)
-    std::string positionStr = getString("0020|0032");
     auto positionValues = parseMultiValueDouble(positionStr);
     if (positionValues.size() >= 3) {
         info.imagePosition[0] = positionValues[0];
@@ -199,7 +254,6 @@ SliceInfo extractSliceInfo(const std::filesystem::path& filePath,
     }
 
     // Image Orientation Patient (0020,0037)
-    std::string orientationStr = getString("0020|0037");
     auto orientationValues = parseMultiValueDouble(orientationStr);
     if (orientationValues.size() >= 6) {
         for (size_t i = 0; i < 6; ++i) {
@@ -208,7 +262,6 @@ SliceInfo extractSliceInfo(const std::filesystem::path& filePath,
     }
 
     // Slice Location (0020,1041)
-    std::string sliceLocStr = getString("0020|1041");
     if (!sliceLocStr.empty()) {
         try {
             info.sliceLocation = std::stod(sliceLocStr);
@@ -218,7 +271,6 @@ SliceInfo extractSliceInfo(const std::filesystem::path& filePath,
     }
 
     // Instance Number (0020,0013)
-    std::string instanceStr = getString("0020|0013");
     if (!instanceStr.empty()) {
         try {
             info.instanceNumber = std::stoi(instanceStr);
@@ -264,8 +316,7 @@ DicomLoader::scanDirectory(const std::filesystem::path& directoryPath)
             slices.reserve(fileNames.size());
 
             for (const auto& fileName : fileNames) {
-                auto gdcmIO = itk::GDCMImageIO::New();
-                SliceInfo info = extractSliceInfo(fileName, gdcmIO);
+                SliceInfo info = extractSliceInfo(fileName);
                 slices.push_back(std::move(info));
             }
 
@@ -438,6 +489,10 @@ double DicomLoader::calculateSlicePosition(const SliceInfo& slice,
 
 bool DicomLoader::isEnhancedDicom(const std::filesystem::path& filePath)
 {
+    if (filePath.empty()) {
+        return false;
+    }
+
     // Known Enhanced multi-frame SOP Class UIDs
     static const std::vector<std::string> kEnhancedSopClasses = {
         "1.2.840.10008.5.1.4.1.1.2.1",     // Enhanced CT Image Storage
@@ -445,14 +500,16 @@ bool DicomLoader::isEnhancedDicom(const std::filesystem::path& filePath)
         "1.2.840.10008.5.1.4.1.1.12.1.1",  // Enhanced XA Image Storage
     };
 
+    static const gdcm::Tag sopClassTag{0x0008, 0x0016};
+    static const std::set<gdcm::Tag> kSopClassTags = {sopClassTag};
+
     gdcm::Reader reader;
     reader.SetFileName(filePath.string().c_str());
-    if (!reader.Read()) {
+    if (!reader.ReadSelectedTags(kSopClassTags, true)) {
         return false;
     }
 
     const auto& ds = reader.GetFile().GetDataSet();
-    const gdcm::Tag sopClassTag{0x0008, 0x0016};
     if (!ds.FindDataElement(sopClassTag)) {
         return false;
     }

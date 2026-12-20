@@ -44,11 +44,11 @@
 #include <vtkMatrix4x4.h>
 #include <vtkTransform.h>
 #include <vtkActor.h>
+#include <vtkCellArray.h>
+#include <vtkPoints.h>
 #include <vtkPolyData.h>
 #include <vtkPolyDataMapper.h>
 #include <vtkProperty.h>
-#include <vtkLineSource.h>
-#include <vtkAppendPolyData.h>
 #include <vtkNew.h>
 
 #include <algorithm>
@@ -77,8 +77,10 @@ public:
     // Lookup table for window/level
     vtkSmartPointer<vtkLookupTable> lookupTable;
 
-    // Crosshair actors for each plane
+    // Crosshair actors and pre-allocated geometry for each plane
     std::array<vtkSmartPointer<vtkActor>, 3> crosshairActors;
+    std::array<vtkSmartPointer<vtkPoints>, 3> crosshairPoints;
+    std::array<vtkSmartPointer<vtkPolyData>, 3> crosshairPolyData;
 
     // Slice positions in world coordinates
     std::array<double, 3> slicePositions = {0.0, 0.0, 0.0};
@@ -148,8 +150,8 @@ public:
 
             renderers[i]->AddActor(imageActors[i]);
 
-            // Initialize crosshair actor
-            crosshairActors[i] = createCrosshairActor();
+            // Initialize crosshair actor with pre-allocated polydata
+            crosshairActors[i] = createCrosshairActor(i);
             renderers[i]->AddActor(crosshairActors[i]);
         }
 
@@ -185,9 +187,29 @@ public:
         reslicers[2]->SetResliceAxes(sagittalMatrix);
     }
 
-    vtkSmartPointer<vtkActor> createCrosshairActor() {
+    vtkSmartPointer<vtkActor> createCrosshairActor(int planeIndex) {
+        auto points = vtkSmartPointer<vtkPoints>::New();
+        points->SetNumberOfPoints(4);
+        for (vtkIdType p = 0; p < 4; ++p) {
+            points->SetPoint(p, 0.0, 0.0, 0.0);
+        }
+
+        auto lines = vtkSmartPointer<vtkCellArray>::New();
+        vtkIdType hIds[2] = {0, 1};
+        vtkIdType vIds[2] = {2, 3};
+        lines->InsertNextCell(2, hIds);
+        lines->InsertNextCell(2, vIds);
+
+        auto polyData = vtkSmartPointer<vtkPolyData>::New();
+        polyData->SetPoints(points);
+        polyData->SetLines(lines);
+
+        crosshairPoints[planeIndex] = points;
+        crosshairPolyData[planeIndex] = polyData;
+
         auto actor = vtkSmartPointer<vtkActor>::New();
         auto mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
+        mapper->SetInputData(polyData);
         actor->SetMapper(mapper);
         actor->GetProperty()->SetColor(1.0, 1.0, 0.0);  // Yellow crosshair
         actor->GetProperty()->SetLineWidth(1.0);
@@ -238,59 +260,46 @@ public:
 
         crosshairActors[planeIndex]->SetVisibility(true);
 
-        // Create crosshair lines based on the plane
-        auto appendPolyData = vtkSmartPointer<vtkAppendPolyData>::New();
-
-        double cx = crosshairPosition[0];
-        double cy = crosshairPosition[1];
-        double cz = crosshairPosition[2];
+        const double cx = crosshairPosition[0];
+        const double cy = crosshairPosition[1];
+        const double cz = crosshairPosition[2];
 
         // Get image extent for line length
         int extent[6];
         inputData->GetExtent(extent);
-        double* origin = inputData->GetOrigin();
+        const double* origin = inputData->GetOrigin();
 
-        double xMin = origin[0] + extent[0] * spacing[0];
-        double xMax = origin[0] + extent[1] * spacing[0];
-        double yMin = origin[1] + extent[2] * spacing[1];
-        double yMax = origin[1] + extent[3] * spacing[1];
-        double zMin = origin[2] + extent[4] * spacing[2];
-        double zMax = origin[2] + extent[5] * spacing[2];
+        const double xMin = origin[0] + extent[0] * spacing[0];
+        const double xMax = origin[0] + extent[1] * spacing[0];
+        const double yMin = origin[1] + extent[2] * spacing[1];
+        const double yMax = origin[1] + extent[3] * spacing[1];
+        const double zMin = origin[2] + extent[4] * spacing[2];
+        const double zMax = origin[2] + extent[5] * spacing[2];
 
-        vtkSmartPointer<vtkLineSource> hLine = vtkSmartPointer<vtkLineSource>::New();
-        vtkSmartPointer<vtkLineSource> vLine = vtkSmartPointer<vtkLineSource>::New();
-
+        auto& pts = crosshairPoints[planeIndex];
         switch (planeIndex) {
             case 0:  // Axial (XY plane) - horizontal=X, vertical=Y
-                hLine->SetPoint1(xMin, cy, cz);
-                hLine->SetPoint2(xMax, cy, cz);
-                vLine->SetPoint1(cx, yMin, cz);
-                vLine->SetPoint2(cx, yMax, cz);
+                pts->SetPoint(0, xMin, cy, cz);
+                pts->SetPoint(1, xMax, cy, cz);
+                pts->SetPoint(2, cx, yMin, cz);
+                pts->SetPoint(3, cx, yMax, cz);
                 break;
             case 1:  // Coronal (XZ plane) - horizontal=X, vertical=Z
-                hLine->SetPoint1(xMin, cy, cz);
-                hLine->SetPoint2(xMax, cy, cz);
-                vLine->SetPoint1(cx, cy, zMin);
-                vLine->SetPoint2(cx, cy, zMax);
+                pts->SetPoint(0, xMin, cy, cz);
+                pts->SetPoint(1, xMax, cy, cz);
+                pts->SetPoint(2, cx, cy, zMin);
+                pts->SetPoint(3, cx, cy, zMax);
                 break;
             case 2:  // Sagittal (YZ plane) - horizontal=Y, vertical=Z
-                hLine->SetPoint1(cx, yMin, cz);
-                hLine->SetPoint2(cx, yMax, cz);
-                vLine->SetPoint1(cx, cy, zMin);
-                vLine->SetPoint2(cx, cy, zMax);
+                pts->SetPoint(0, cx, yMin, cz);
+                pts->SetPoint(1, cx, yMax, cz);
+                pts->SetPoint(2, cx, cy, zMin);
+                pts->SetPoint(3, cx, cy, zMax);
                 break;
         }
 
-        hLine->Update();
-        vLine->Update();
-
-        appendPolyData->AddInputData(hLine->GetOutput());
-        appendPolyData->AddInputData(vLine->GetOutput());
-        appendPolyData->Update();
-
-        auto mapper = vtkPolyDataMapper::SafeDownCast(
-            crosshairActors[planeIndex]->GetMapper());
-        mapper->SetInputData(appendPolyData->GetOutput());
+        pts->Modified();
+        crosshairPolyData[planeIndex]->Modified();
     }
 
     void setupCamera(int planeIndex) {
@@ -728,6 +737,15 @@ std::vector<uint8_t> MPRRenderer::captureFrame(MPRPlane plane) {
         return {};
     }
     return impl_->offscreenContexts[idx]->captureFrame();
+}
+
+bool MPRRenderer::captureFrame(MPRPlane plane, std::vector<uint8_t>& outBuffer) {
+    int idx = static_cast<int>(plane);
+    if (idx < 0 || idx >= 3 || !impl_->offscreenContexts[idx]) {
+        outBuffer.clear();
+        return false;
+    }
+    return impl_->offscreenContexts[idx]->captureFrame(outBuffer);
 }
 
 void MPRRenderer::resizeOffscreen(uint32_t width, uint32_t height) {

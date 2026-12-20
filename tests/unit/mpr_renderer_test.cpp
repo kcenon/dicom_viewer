@@ -31,7 +31,12 @@
 
 #include "services/mpr_renderer.hpp"
 
+#include <vtkActor.h>
+#include <vtkActorCollection.h>
 #include <vtkImageData.h>
+#include <vtkPolyData.h>
+#include <vtkPolyDataMapper.h>
+#include <vtkRenderer.h>
 #include <vtkSmartPointer.h>
 
 using namespace dicom_viewer::services;
@@ -691,4 +696,40 @@ TEST_F(MPRRendererTest, ResizeOffscreen) {
 
 TEST_F(MPRRendererTest, ResizeOffscreenNotInMode) {
     EXPECT_NO_THROW(renderer->resizeOffscreen(128, 96));
+}
+
+TEST_F(MPRRendererTest, CrosshairPointsUpdatedInPlaceAcrossScrolls) {
+    auto volume = createTestVolume(32);
+    renderer->setInputData(volume);
+
+    auto axialRen = renderer->getRenderer(MPRPlane::Axial);
+    ASSERT_NE(axialRen, nullptr);
+    auto* actors = axialRen->GetActors();
+    ASSERT_GE(actors->GetNumberOfItems(), 1);
+    actors->InitTraversal();
+    vtkActor* crosshairActor = actors->GetNextActor();
+    ASSERT_NE(crosshairActor, nullptr);
+
+    auto* mapper = vtkPolyDataMapper::SafeDownCast(crosshairActor->GetMapper());
+    ASSERT_NE(mapper, nullptr);
+    auto* initialPoly = mapper->GetInput();
+    ASSERT_NE(initialPoly, nullptr);
+    EXPECT_EQ(initialPoly->GetNumberOfPoints(), 4);
+    EXPECT_EQ(initialPoly->GetNumberOfLines(), 2);
+
+    // Move crosshair and scroll slices repeatedly; polydata pointer stays stable
+    renderer->setCrosshairPosition(10.0, 12.0, 14.0);
+    renderer->scrollSlice(MPRPlane::Axial, 3);
+    EXPECT_EQ(mapper->GetInput(), initialPoly);
+
+    double p0[3] = {0.0, 0.0, 0.0};
+    double p2[3] = {0.0, 0.0, 0.0};
+    initialPoly->GetPoint(0, p0);
+    initialPoly->GetPoint(2, p2);
+    EXPECT_DOUBLE_EQ(p0[0], 0.0);
+    EXPECT_DOUBLE_EQ(p0[1], 12.0);
+    EXPECT_DOUBLE_EQ(p0[2], 17.0);
+    EXPECT_DOUBLE_EQ(p2[0], 10.0);
+    EXPECT_DOUBLE_EQ(p2[1], 0.0);
+    EXPECT_DOUBLE_EQ(p2[2], 17.0);
 }

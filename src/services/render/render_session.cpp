@@ -84,10 +84,22 @@ std::vector<uint8_t> RenderSession::captureVolumeFrame()
     return impl_->volume->captureFrame();
 }
 
+bool RenderSession::captureVolumeFrame(std::vector<uint8_t>& outBuffer)
+{
+    std::lock_guard<std::mutex> lock(impl_->renderMutex);
+    return impl_->volume->captureFrame(outBuffer);
+}
+
 std::vector<uint8_t> RenderSession::captureMPRFrame(MPRPlane plane)
 {
     std::lock_guard<std::mutex> lock(impl_->renderMutex);
     return impl_->mpr->captureFrame(plane);
+}
+
+bool RenderSession::captureMPRFrame(MPRPlane plane, std::vector<uint8_t>& outBuffer)
+{
+    std::lock_guard<std::mutex> lock(impl_->renderMutex);
+    return impl_->mpr->captureFrame(plane, outBuffer);
 }
 
 void RenderSession::resize(uint32_t width, uint32_t height)

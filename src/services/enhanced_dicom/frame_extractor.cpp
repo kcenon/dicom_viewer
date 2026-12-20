@@ -28,16 +28,23 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "services/enhanced_dicom/frame_extractor.hpp"
+#include "core/detail/parallel_for.hpp"
 #include <kcenon/common/logging/log_macros.h>
 
 #include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <format>
+#include <memory>
 #include <numeric>
+#include <type_traits>
 
-#include <gdcmImageReader.h>
+#include <gdcmBoxRegion.h>
 #include <gdcmImage.h>
-#include <gdcmPixmapReader.h>
+#include <gdcmImageReader.h>
+#include <gdcmImageRegionReader.h>
 
 #include <itkImage.h>
 #include <itkImportImageFilter.h>
@@ -71,6 +78,36 @@ FrameExtractor::extractFrame(const std::string& filePath,
     }
 
     try {
+        // Fast path: read only the requested frame region without decoding all frames
+        gdcm::ImageRegionReader regionReader;
+        regionReader.SetFileName(filePath.c_str());
+        if (regionReader.ReadInformation()) {
+            const auto& image = regionReader.GetImage();
+            const unsigned int numDims = image.GetNumberOfDimensions();
+            const unsigned int* dims = image.GetDimensions();
+            const unsigned int zCount = (numDims >= 3) ? dims[2] : 1u;
+
+            if (dims && dims[0] > 0 && dims[1] > 0 &&
+                static_cast<unsigned int>(frameIndex) < zCount) {
+                gdcm::BoxRegion box;
+                box.SetDomain(0, dims[0] - 1,
+                              0, dims[1] - 1,
+                              static_cast<unsigned int>(frameIndex),
+                              static_cast<unsigned int>(frameIndex));
+                regionReader.SetRegion(box);
+
+                const size_t regionBytes = regionReader.ComputeBufferLength();
+                if (regionBytes > 0) {
+                    std::vector<char> frameBuffer(regionBytes);
+                    if (regionReader.ReadIntoBuffer(frameBuffer.data(),
+                                                    frameBuffer.size())) {
+                        return frameBuffer;
+                    }
+                }
+            }
+        }
+
+        // Fallback: full image decode for transfer syntaxes unsupported by ImageRegionReader
         gdcm::ImageReader reader;
         reader.SetFileName(filePath.c_str());
         if (!reader.Read()) {
@@ -81,8 +118,18 @@ FrameExtractor::extractFrame(const std::string& filePath,
         }
 
         const auto& image = reader.GetImage();
-        size_t totalBytes = image.GetBufferLength();
-        size_t bytesPerFrame = totalBytes / info.numberOfFrames;
+        const size_t totalBytes = image.GetBufferLength();
+        const size_t bytesPerFrame =
+            totalBytes / static_cast<size_t>(info.numberOfFrames);
+        const size_t offset = static_cast<size_t>(frameIndex) * bytesPerFrame;
+
+        if (bytesPerFrame == 0 || offset + bytesPerFrame > totalBytes) {
+            return std::unexpected(EnhancedDicomError{
+                EnhancedDicomError::Code::FrameExtractionFailed,
+                "Invalid frame buffer bounds for frame "
+                    + std::to_string(frameIndex)
+            });
+        }
 
         std::vector<char> fullBuffer(totalBytes);
         if (!image.GetBuffer(fullBuffer.data())) {
@@ -92,8 +139,6 @@ FrameExtractor::extractFrame(const std::string& filePath,
             });
         }
 
-        // Extract the requested frame
-        size_t offset = static_cast<size_t>(frameIndex) * bytesPerFrame;
         std::vector<char> frameBuffer(
             fullBuffer.begin() + static_cast<ptrdiff_t>(offset),
             fullBuffer.begin() + static_cast<ptrdiff_t>(offset + bytesPerFrame));
@@ -143,6 +188,50 @@ std::vector<int> sortFramesBySpatialPosition(
     return sorted;
 }
 
+template <typename SrcPixelT>
+void convertSlicePixels(
+    const char* srcPtr,
+    short* dstPtr,
+    size_t pixelCount,
+    double slope,
+    double intercept)
+{
+    if (slope == 1.0 && intercept == 0.0) {
+        if constexpr (std::is_same_v<SrcPixelT, int16_t>) {
+            std::memcpy(dstPtr, srcPtr, pixelCount * sizeof(int16_t));
+            return;
+        } else if constexpr (std::is_same_v<SrcPixelT, uint16_t>) {
+            for (size_t px = 0; px < pixelCount; ++px) {
+                uint16_t uval = 0;
+                std::memcpy(&uval, srcPtr + px * sizeof(uint16_t), sizeof(uint16_t));
+                dstPtr[px] = static_cast<short>(std::min<uint16_t>(uval, 32767));
+            }
+            return;
+        } else {
+            for (size_t px = 0; px < pixelCount; ++px) {
+                dstPtr[px] = static_cast<short>(static_cast<SrcPixelT>(srcPtr[px]));
+            }
+            return;
+        }
+    }
+
+    for (size_t px = 0; px < pixelCount; ++px) {
+        SrcPixelT rawValue = 0;
+        std::memcpy(&rawValue, srcPtr + px * sizeof(SrcPixelT), sizeof(SrcPixelT));
+        const double hu = slope * static_cast<double>(rawValue) + intercept;
+        dstPtr[px] = static_cast<short>(std::clamp(hu, -32768.0, 32767.0));
+    }
+}
+
+void fillUnsupportedPixelFormatSlice(
+    short* dstPtr,
+    size_t pixelCount,
+    double intercept)
+{
+    const short fillVal = static_cast<short>(std::clamp(intercept, -32768.0, 32767.0));
+    std::fill_n(dstPtr, pixelCount, fillVal);
+}
+
 }  // anonymous namespace
 
 std::expected<itk::Image<short, 3>::Pointer, EnhancedDicomError>
@@ -170,34 +259,99 @@ FrameExtractor::assembleVolumeFromFrames(
         });
     }
 
+    for (int idx : frameIndices) {
+        if (idx < 0 || static_cast<size_t>(idx) >= info.frames.size() ||
+            (info.numberOfFrames > 0 && idx >= info.numberOfFrames)) {
+            return std::unexpected(EnhancedDicomError{
+                EnhancedDicomError::Code::InvalidInput,
+                "Frame index " + std::to_string(idx) + " out of range"
+            });
+        }
+    }
+
     try {
-        // Read all pixel data at once using GDCM ImageReader
-        gdcm::ImageReader reader;
-        reader.SetFileName(filePath.c_str());
-        if (!reader.Read()) {
-            return std::unexpected(EnhancedDicomError{
-                EnhancedDicomError::Code::ParseFailed,
-                "Failed to read image data from: " + filePath
-            });
-        }
-
-        const auto& image = reader.GetImage();
-        size_t totalBytes = image.GetBufferLength();
-        size_t bytesPerFrame =
-            static_cast<size_t>(info.rows) * info.columns
-            * (info.bitsAllocated / 8);
-
-        std::vector<char> fullBuffer(totalBytes);
-        if (!image.GetBuffer(fullBuffer.data())) {
-            return std::unexpected(EnhancedDicomError{
-                EnhancedDicomError::Code::FrameExtractionFailed,
-                "Failed to decode pixel data"
-            });
-        }
-
         // Sort frames by spatial position
         auto sortedIndices = sortFramesBySpatialPosition(info, frameIndices);
-        int sliceCount = static_cast<int>(sortedIndices.size());
+        const int sliceCount = static_cast<int>(sortedIndices.size());
+
+        const int bytesPerPixel = info.bitsAllocated / 8;
+        if (info.rows <= 0 || info.columns <= 0 || bytesPerPixel <= 0) {
+            return std::unexpected(EnhancedDicomError{
+                EnhancedDicomError::Code::InvalidInput,
+                "Invalid image dimensions or bit depth for volume assembly"
+            });
+        }
+        const size_t pixelsPerSlice =
+            static_cast<size_t>(info.rows) * static_cast<size_t>(info.columns);
+        const size_t bytesPerFrame =
+            pixelsPerSlice * static_cast<size_t>(bytesPerPixel);
+
+        // When assembling a strict subset of frames (e.g. a single cardiac phase),
+        // prefer gdcm::ImageRegionReader to avoid decoding unused frames.
+        std::vector<char> sourceBuffer;
+        bool usingCompactBuffer = false;
+
+        if (bytesPerFrame > 0 && info.numberOfFrames > 0 &&
+            sortedIndices.size() < static_cast<size_t>(info.numberOfFrames)) {
+            gdcm::ImageRegionReader regionReader;
+            regionReader.SetFileName(filePath.c_str());
+            if (regionReader.ReadInformation()) {
+                const auto& regionImage = regionReader.GetImage();
+                const unsigned int numDims = regionImage.GetNumberOfDimensions();
+                const unsigned int* dims = regionImage.GetDimensions();
+                const unsigned int zCount = (numDims >= 3) ? dims[2] : 1u;
+                if (dims && dims[0] > 0 && dims[1] > 0) {
+                    std::vector<char> compact(
+                        sortedIndices.size() * bytesPerFrame);
+                    bool allOk = true;
+                    for (int s = 0; s < sliceCount; ++s) {
+                        const int frameIdx = sortedIndices[s];
+                        if (static_cast<unsigned int>(frameIdx) >= zCount) {
+                            allOk = false;
+                            break;
+                        }
+                        gdcm::BoxRegion box;
+                        box.SetDomain(0, dims[0] - 1,
+                                      0, dims[1] - 1,
+                                      static_cast<unsigned int>(frameIdx),
+                                      static_cast<unsigned int>(frameIdx));
+                        regionReader.SetRegion(box);
+                        if (regionReader.ComputeBufferLength() != bytesPerFrame ||
+                            !regionReader.ReadIntoBuffer(
+                                compact.data() + static_cast<size_t>(s) * bytesPerFrame,
+                                bytesPerFrame)) {
+                            allOk = false;
+                            break;
+                        }
+                    }
+                    if (allOk) {
+                        sourceBuffer = std::move(compact);
+                        usingCompactBuffer = true;
+                    }
+                }
+            }
+        }
+
+        if (!usingCompactBuffer) {
+            gdcm::ImageReader reader;
+            reader.SetFileName(filePath.c_str());
+            if (!reader.Read()) {
+                return std::unexpected(EnhancedDicomError{
+                    EnhancedDicomError::Code::ParseFailed,
+                    "Failed to read image data from: " + filePath
+                });
+            }
+
+            const auto& image = reader.GetImage();
+            const size_t totalBytes = image.GetBufferLength();
+            sourceBuffer.resize(totalBytes);
+            if (!image.GetBuffer(sourceBuffer.data())) {
+                return std::unexpected(EnhancedDicomError{
+                    EnhancedDicomError::Code::FrameExtractionFailed,
+                    "Failed to decode pixel data"
+                });
+            }
+        }
 
         // Create ITK image via ImportImageFilter
         using ImportFilterType = itk::ImportImageFilter<short, 3>;
@@ -273,55 +427,75 @@ FrameExtractor::assembleVolumeFromFrames(
                         * firstFrame.imageOrientation[3];
         importFilter->SetDirection(direction);
 
-        // Allocate output buffer and copy frame data
-        size_t pixelsPerSlice =
-            static_cast<size_t>(info.rows) * info.columns;
-        size_t totalPixels = pixelsPerSlice * sliceCount;
-        auto* outputBuffer = new short[totalPixels];
+        // Allocate output buffer with RAII until ITK takes ownership
+        const size_t totalPixels = pixelsPerSlice * static_cast<size_t>(sliceCount);
+        auto outputBuffer = std::make_unique<short[]>(totalPixels);
 
-        bool isSigned = (info.pixelRepresentation == 1);
-        int bytesPerPixel = info.bitsAllocated / 8;
+        const bool isSigned = (info.pixelRepresentation == 1);
+        const char* srcBase = sourceBuffer.data();
+        const size_t sourceSize = sourceBuffer.size();
+        short* dstBase = outputBuffer.get();
 
-        for (int sliceIdx = 0; sliceIdx < sliceCount; ++sliceIdx) {
-            int frameIdx = sortedIndices[sliceIdx];
-            const auto& frame = info.frames[frameIdx];
-
-            size_t srcOffset =
-                static_cast<size_t>(frameIdx) * bytesPerFrame;
-            size_t dstOffset = static_cast<size_t>(sliceIdx) * pixelsPerSlice;
-
-            const char* srcPtr = fullBuffer.data() + srcOffset;
-
-            for (size_t px = 0; px < pixelsPerSlice; ++px) {
-                short rawValue = 0;
-                if (bytesPerPixel == 2) {
-                    if (isSigned) {
-                        std::memcpy(&rawValue, srcPtr + px * 2, 2);
-                    } else {
-                        uint16_t uval = 0;
-                        std::memcpy(&uval, srcPtr + px * 2, 2);
-                        rawValue = static_cast<short>(uval);
-                    }
-                } else if (bytesPerPixel == 1) {
-                    if (isSigned) {
-                        rawValue = static_cast<short>(
-                            static_cast<int8_t>(srcPtr[px]));
-                    } else {
-                        rawValue = static_cast<short>(
-                            static_cast<uint8_t>(srcPtr[px]));
-                    }
-                }
-
-                // Apply per-frame rescale: HU = slope * raw + intercept
-                double hu = frame.rescaleSlope * rawValue
-                          + frame.rescaleIntercept;
-                outputBuffer[dstOffset + px] =
-                    static_cast<short>(std::clamp(hu, -32768.0, 32767.0));
+        // Validate source offsets before parallel conversion
+        for (int s = 0; s < sliceCount; ++s) {
+            const size_t srcSlot = usingCompactBuffer
+                ? static_cast<size_t>(s)
+                : static_cast<size_t>(sortedIndices[s]);
+            if (srcSlot * bytesPerFrame + bytesPerFrame > sourceSize) {
+                return std::unexpected(EnhancedDicomError{
+                    EnhancedDicomError::Code::FrameExtractionFailed,
+                    "Decoded pixel buffer smaller than expected frame offset"
+                });
             }
         }
 
+        // Only spawn worker threads when volume work justifies thread overhead
+        const size_t minParallelSlices =
+            (totalPixels >= 65536 && sliceCount >= 4)
+                ? size_t{2}
+                : static_cast<size_t>(sliceCount) + 1;
+
+        core::detail::parallelForChunks(
+            static_cast<size_t>(sliceCount), minParallelSlices,
+            [&](size_t beginSlice, size_t endSlice) {
+                for (size_t s = beginSlice; s < endSlice; ++s) {
+                    const int frameIdx = sortedIndices[s];
+                    const auto& frame = info.frames[frameIdx];
+                    const size_t srcSlot = usingCompactBuffer
+                        ? s
+                        : static_cast<size_t>(frameIdx);
+                    const char* srcPtr = srcBase + srcSlot * bytesPerFrame;
+                    short* dstPtr = dstBase + s * pixelsPerSlice;
+
+                    if (bytesPerPixel == 2) {
+                        if (isSigned) {
+                            convertSlicePixels<int16_t>(
+                                srcPtr, dstPtr, pixelsPerSlice,
+                                frame.rescaleSlope, frame.rescaleIntercept);
+                        } else {
+                            convertSlicePixels<uint16_t>(
+                                srcPtr, dstPtr, pixelsPerSlice,
+                                frame.rescaleSlope, frame.rescaleIntercept);
+                        }
+                    } else if (bytesPerPixel == 1) {
+                        if (isSigned) {
+                            convertSlicePixels<int8_t>(
+                                srcPtr, dstPtr, pixelsPerSlice,
+                                frame.rescaleSlope, frame.rescaleIntercept);
+                        } else {
+                            convertSlicePixels<uint8_t>(
+                                srcPtr, dstPtr, pixelsPerSlice,
+                                frame.rescaleSlope, frame.rescaleIntercept);
+                        }
+                    } else {
+                        fillUnsupportedPixelFormatSlice(
+                            dstPtr, pixelsPerSlice, frame.rescaleIntercept);
+                    }
+                }
+            });
+
         const bool letITKManageMemory = true;
-        importFilter->SetImportPointer(outputBuffer, totalPixels,
+        importFilter->SetImportPointer(outputBuffer.release(), totalPixels,
                                        letITKManageMemory);
         importFilter->Update();
 

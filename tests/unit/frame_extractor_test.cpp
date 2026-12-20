@@ -1397,3 +1397,64 @@ TEST_F(FrameExtractorTest, ExtractFrameDataIndependence) {
         EXPECT_EQ(pixels[0], expected) << "Frame " << f;
     }
 }
+
+// =============================================================================
+// Unsigned 16-bit clamping and parallel subset extraction (#586)
+// =============================================================================
+
+TEST_F(FrameExtractorTest, AssembleVolumeUnsigned16BitHighValuesDoNotWrapNegative) {
+    const int rows = 4, cols = 4, numFrames = 2;
+    // Frame 0 = 40000 (> 32767), Frame 1 = 41000 (> 32767)
+    auto path = writeSyntheticDicom16u("unsigned16_high.dcm",
+                                       rows, cols, numFrames,
+                                       40000, 1000);
+
+    EnhancedSeriesInfo info = makeSeriesInfo(rows, cols, numFrames, 16, 0);
+    // Frame 0: 40000 * 0.5 - 1024 = 18976
+    info.frames[0].rescaleSlope = 0.5;
+    info.frames[0].rescaleIntercept = -1024.0;
+    // Frame 1: 41000 * 1.0 - 1024 = 39976 -> clamped to 32767
+    info.frames[1].rescaleSlope = 1.0;
+    info.frames[1].rescaleIntercept = -1024.0;
+
+    auto result = extractor_.assembleVolume(path, info);
+    ASSERT_TRUE(result.has_value()) << result.error().toString();
+
+    auto volume = result.value();
+    itk::Image<short, 3>::IndexType idx0 = {{0, 0, 0}};
+    itk::Image<short, 3>::IndexType idx1 = {{0, 0, 1}};
+    EXPECT_EQ(volume->GetPixel(idx0), 18976);
+    EXPECT_EQ(volume->GetPixel(idx1), 32767);
+}
+
+TEST_F(FrameExtractorTest, AssembleVolumeLargeSubsetRegionReaderAndParallelPath) {
+    // 128x128 x 6 frames; assemble 4-frame subset (65,536 pixels -> parallel path)
+    const int rows = 128, cols = 128, numFrames = 6;
+    auto path = writeSyntheticDicom16s("subset_parallel.dcm",
+                                       rows, cols, numFrames,
+                                       100, 50);
+
+    EnhancedSeriesInfo info = makeSeriesInfo(rows, cols, numFrames, 16, 1);
+    for (int f = 0; f < numFrames; ++f) {
+        info.frames[f].imagePosition = {0.0, 0.0, static_cast<double>(f) * 2.0};
+        info.frames[f].rescaleSlope = 1.0;
+        info.frames[f].rescaleIntercept = -100.0;
+    }
+
+    const std::vector<int> subset = {5, 1, 3, 0};  // Unsorted subset
+    auto result = extractor_.assembleVolumeFromFrames(path, info, subset);
+    ASSERT_TRUE(result.has_value()) << result.error().toString();
+
+    auto volume = result.value();
+    auto size = volume->GetLargestPossibleRegion().GetSize();
+    EXPECT_EQ(size[0], 128u);
+    EXPECT_EQ(size[1], 128u);
+    EXPECT_EQ(size[2], 4u);
+
+    // Spatially sorted subset order: frames 0, 1, 3, 5 -> values 0, 50, 150, 250
+    const short expectedSliceValues[4] = {0, 50, 150, 250};
+    for (int s = 0; s < 4; ++s) {
+        itk::Image<short, 3>::IndexType idx = {{64, 64, s}};
+        EXPECT_EQ(volume->GetPixel(idx), expectedSliceValues[s]) << "Slice " << s;
+    }
+}

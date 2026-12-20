@@ -35,14 +35,12 @@
 #include <vtkImageSlice.h>
 #include <vtkImageSliceMapper.h>
 #include <vtkLookupTable.h>
-#include <vtkImageReslice.h>
-#include <vtkMatrix4x4.h>
 #include <vtkImageProperty.h>
-
-#include <itkImageToVTKImageFilter.h>
-#include <itkExtractImageFilter.h>
+#include <vtkPointData.h>
 
 #include <algorithm>
+#include <cmath>
+#include <cstring>
 #include <unordered_map>
 
 namespace dicom_viewer::services {
@@ -170,70 +168,130 @@ public:
             return;
         }
 
-        int planeIndex = static_cast<int>(plane);
-        int sliceIdx = sliceIndices[planeIndex];
+        const int planeIndex = static_cast<int>(plane);
+        const int sliceIdx = sliceIndices[planeIndex];
 
-        auto region = labelMap->GetLargestPossibleRegion();
-        auto size = region.GetSize();
-        auto index = region.GetIndex();
+        const auto region = labelMap->GetBufferedRegion();
+        const auto size = region.GetSize();
+        const auto index = region.GetIndex();
+        const size_t nx = size[0];
+        const size_t ny = size[1];
+        const size_t nz = size[2];
+        const uint8_t* srcBase = labelMap->GetBufferPointer();
 
-        // Create extraction region based on plane
-        LabelMapType::RegionType extractRegion;
-        LabelMapType::SizeType extractSize;
-        LabelMapType::IndexType extractIndex;
+        if (!srcBase || nx == 0 || ny == 0 || nz == 0) {
+            return;
+        }
+
+        const auto itkSpacing = labelMap->GetSpacing();
+        const auto itkOrigin = labelMap->GetOrigin();
+        const int ix0 = static_cast<int>(index[0]);
+        const int iy0 = static_cast<int>(index[1]);
+        const int iz0 = static_cast<int>(index[2]);
+
+        int extent[6] = {0, -1, 0, -1, 0, 0};
+        double sliceSpacing[2] = {1.0, 1.0};
+        double sliceOrigin[2] = {0.0, 0.0};
+        int clampedIdx = 0;
 
         switch (plane) {
             case MPRPlane::Axial:
-                // Extract XY plane at Z = sliceIdx
-                extractSize[0] = size[0];
-                extractSize[1] = size[1];
-                extractSize[2] = 0;  // Collapse Z dimension
-                extractIndex[0] = index[0];
-                extractIndex[1] = index[1];
-                extractIndex[2] = std::clamp(sliceIdx, 0, static_cast<int>(size[2]) - 1);
+                clampedIdx = std::clamp(sliceIdx, 0, static_cast<int>(nz) - 1);
+                extent[0] = ix0;
+                extent[1] = ix0 + static_cast<int>(nx) - 1;
+                extent[2] = iy0;
+                extent[3] = iy0 + static_cast<int>(ny) - 1;
+                sliceSpacing[0] = itkSpacing[0];
+                sliceSpacing[1] = itkSpacing[1];
+                sliceOrigin[0] = itkOrigin[0];
+                sliceOrigin[1] = itkOrigin[1];
                 break;
 
             case MPRPlane::Coronal:
-                // Extract XZ plane at Y = sliceIdx
-                extractSize[0] = size[0];
-                extractSize[1] = 0;  // Collapse Y dimension
-                extractSize[2] = size[2];
-                extractIndex[0] = index[0];
-                extractIndex[1] = std::clamp(sliceIdx, 0, static_cast<int>(size[1]) - 1);
-                extractIndex[2] = index[2];
+                clampedIdx = std::clamp(sliceIdx, 0, static_cast<int>(ny) - 1);
+                extent[0] = ix0;
+                extent[1] = ix0 + static_cast<int>(nx) - 1;
+                extent[2] = iz0;
+                extent[3] = iz0 + static_cast<int>(nz) - 1;
+                sliceSpacing[0] = itkSpacing[0];
+                sliceSpacing[1] = itkSpacing[2];
+                sliceOrigin[0] = itkOrigin[0];
+                sliceOrigin[1] = itkOrigin[2];
                 break;
 
             case MPRPlane::Sagittal:
-                // Extract YZ plane at X = sliceIdx
-                extractSize[0] = 0;  // Collapse X dimension
-                extractSize[1] = size[1];
-                extractSize[2] = size[2];
-                extractIndex[0] = std::clamp(sliceIdx, 0, static_cast<int>(size[0]) - 1);
-                extractIndex[1] = index[1];
-                extractIndex[2] = index[2];
+                clampedIdx = std::clamp(sliceIdx, 0, static_cast<int>(nx) - 1);
+                extent[0] = iy0;
+                extent[1] = iy0 + static_cast<int>(ny) - 1;
+                extent[2] = iz0;
+                extent[3] = iz0 + static_cast<int>(nz) - 1;
+                sliceSpacing[0] = itkSpacing[1];
+                sliceSpacing[1] = itkSpacing[2];
+                sliceOrigin[0] = itkOrigin[1];
+                sliceOrigin[1] = itkOrigin[2];
                 break;
         }
 
-        extractRegion.SetSize(extractSize);
-        extractRegion.SetIndex(extractIndex);
+        auto& slice = sliceData[planeIndex];
+        int curExtent[6] = {0, -1, 0, -1, 0, -1};
+        if (slice) {
+            slice->GetExtent(curExtent);
+        }
 
-        // Extract 2D slice
-        using ExtractFilterType = itk::ExtractImageFilter<LabelMapType, itk::Image<uint8_t, 2>>;
-        auto extractFilter = ExtractFilterType::New();
-        extractFilter->SetInput(labelMap);
-        extractFilter->SetExtractionRegion(extractRegion);
-        extractFilter->SetDirectionCollapseToSubmatrix();
-        extractFilter->Update();
+        const bool extentChanged =
+            !slice ||
+            curExtent[0] != extent[0] || curExtent[1] != extent[1] ||
+            curExtent[2] != extent[2] || curExtent[3] != extent[3] ||
+            curExtent[4] != extent[4] || curExtent[5] != extent[5] ||
+            slice->GetScalarPointer() == nullptr;
 
-        // Convert to VTK image
-        using ConverterType = itk::ImageToVTKImageFilter<itk::Image<uint8_t, 2>>;
-        auto converter = ConverterType::New();
-        converter->SetInput(extractFilter->GetOutput());
-        converter->Update();
+        if (extentChanged) {
+            slice = vtkSmartPointer<vtkImageData>::New();
+            slice->SetExtent(extent);
+            slice->AllocateScalars(VTK_UNSIGNED_CHAR, 1);
+            colorMappers[planeIndex]->SetInputData(slice);
+        }
 
-        // Store the slice data
-        sliceData[planeIndex]->DeepCopy(converter->GetOutput());
-        colorMappers[planeIndex]->SetInputData(sliceData[planeIndex]);
+        slice->SetSpacing(sliceSpacing[0], sliceSpacing[1], 1.0);
+        slice->SetOrigin(sliceOrigin[0], sliceOrigin[1], 0.0);
+
+        auto* dst = static_cast<uint8_t*>(slice->GetScalarPointer());
+        const size_t offset = static_cast<size_t>(clampedIdx);
+
+        switch (plane) {
+            case MPRPlane::Axial: {
+                const size_t sliceBytes = nx * ny;
+                std::memcpy(dst, srcBase + offset * sliceBytes, sliceBytes);
+                break;
+            }
+            case MPRPlane::Coronal: {
+                const size_t sliceStride = nx * ny;
+                const size_t rowOffset = offset * nx;
+                for (size_t z = 0; z < nz; ++z) {
+                    std::memcpy(
+                        dst + z * nx,
+                        srcBase + z * sliceStride + rowOffset,
+                        nx);
+                }
+                break;
+            }
+            case MPRPlane::Sagittal: {
+                const size_t sliceStride = nx * ny;
+                for (size_t z = 0; z < nz; ++z) {
+                    uint8_t* dstRow = dst + z * ny;
+                    const uint8_t* srcSlice = srcBase + z * sliceStride + offset;
+                    for (size_t y = 0; y < ny; ++y) {
+                        dstRow[y] = srcSlice[y * nx];
+                    }
+                }
+                break;
+            }
+        }
+
+        if (auto* scalars = slice->GetPointData()->GetScalars()) {
+            scalars->Modified();
+        }
+        slice->Modified();
         colorMappers[planeIndex]->Modified();
     }
 
