@@ -337,6 +337,15 @@ std::vector<uint8_t> VolumeRenderer::captureFrame()
     return impl_->offscreenCtx->captureFrame();
 }
 
+bool VolumeRenderer::captureFrame(std::vector<uint8_t>& outBuffer)
+{
+    if (!isOffscreenMode()) {
+        outBuffer.clear();
+        return false;
+    }
+    return impl_->offscreenCtx->captureFrame(outBuffer);
+}
+
 void VolumeRenderer::resizeOffscreen(uint32_t width, uint32_t height)
 {
     if (!isOffscreenMode()) {

@@ -32,7 +32,7 @@
 #include <kcenon/common/logging/log_macros.h>
 
 #include <vtkRenderWindow.h>
-#include <vtkMarchingCubes.h>
+#include <vtkFlyingEdges3D.h>
 #include <vtkWindowedSincPolyDataFilter.h>
 #include <vtkDecimatePro.h>
 #include <vtkPolyDataMapper.h>
@@ -53,7 +53,7 @@ namespace dicom_viewer::services {
 struct SurfaceEntry {
     SurfaceConfig config;
     vtkSmartPointer<vtkActor> actor;
-    vtkSmartPointer<vtkMarchingCubes> marchingCubes;
+    vtkSmartPointer<vtkFlyingEdges3D> flyingEdges;
     vtkSmartPointer<vtkWindowedSincPolyDataFilter> smoother;
     vtkSmartPointer<vtkDecimatePro> decimator;
     vtkSmartPointer<vtkPolyDataMapper> mapper;
@@ -79,14 +79,14 @@ public:
         SurfaceEntry entry;
         entry.config = config;
 
-        entry.marchingCubes = vtkSmartPointer<vtkMarchingCubes>::New();
-        entry.marchingCubes->SetValue(0, config.isovalue);
-        entry.marchingCubes->ComputeNormalsOn();
-        entry.marchingCubes->ComputeGradientsOff();
-        entry.marchingCubes->ComputeScalarsOff();
+        entry.flyingEdges = vtkSmartPointer<vtkFlyingEdges3D>::New();
+        entry.flyingEdges->SetValue(0, config.isovalue);
+        entry.flyingEdges->ComputeNormalsOn();
+        entry.flyingEdges->ComputeGradientsOff();
+        entry.flyingEdges->ComputeScalarsOff();
 
         entry.smoother = vtkSmartPointer<vtkWindowedSincPolyDataFilter>::New();
-        entry.smoother->SetInputConnection(entry.marchingCubes->GetOutputPort());
+        entry.smoother->SetInputConnection(entry.flyingEdges->GetOutputPort());
         entry.smoother->SetNumberOfIterations(config.smoothingIterations);
         entry.smoother->SetPassBand(config.smoothingPassBand);
         entry.smoother->BoundarySmoothingOff();
@@ -122,14 +122,21 @@ public:
     }
 
     void updatePipeline(SurfaceEntry& entry) {
-        if (!inputData) {
+        if (!inputData || entry.isScalarSurface || !entry.flyingEdges) {
             return;
         }
 
-        entry.marchingCubes->SetInputData(inputData);
-        entry.marchingCubes->SetValue(0, entry.config.isovalue);
+        int dims[3] = {0, 0, 0};
+        inputData->GetDimensions(dims);
+        if (dims[0] < 2 || dims[1] < 2 || dims[2] < 2) {
+            entry.needsUpdate = false;
+            return;
+        }
 
-        vtkAlgorithmOutput* currentOutput = entry.marchingCubes->GetOutputPort();
+        entry.flyingEdges->SetInputData(inputData);
+        entry.flyingEdges->SetValue(0, entry.config.isovalue);
+
+        vtkAlgorithmOutput* currentOutput = entry.flyingEdges->GetOutputPort();
 
         if (entry.config.smoothingEnabled) {
             entry.smoother->SetInputConnection(currentOutput);
@@ -154,7 +161,7 @@ public:
         }
 
         auto polyData = entry.mapper->GetInput();
-        if (polyData) {
+        if (polyData && polyData->GetNumberOfPolys() > 0) {
             entry.triangleCount = polyData->GetNumberOfPolys();
 
             vtkNew<vtkTriangleFilter> triangleFilter;
@@ -167,6 +174,10 @@ public:
 
             entry.surfaceArea = massProperties->GetSurfaceArea();
             entry.volume = massProperties->GetVolume();
+        } else {
+            entry.triangleCount = 0;
+            entry.surfaceArea = 0.0;
+            entry.volume = 0.0;
         }
     }
 
@@ -195,11 +206,14 @@ public:
         }
 
         for (auto& entry : surfaces) {
-            if (entry.config.smoothingEnabled) {
+            if (entry.isScalarSurface) {
+                continue;
+            }
+            if (entry.smoother && entry.config.smoothingEnabled) {
                 entry.smoother->SetNumberOfIterations(iterations);
                 entry.smoother->SetPassBand(passband);
             }
-            if (entry.config.decimationEnabled) {
+            if (entry.decimator && entry.config.decimationEnabled) {
                 entry.decimator->SetTargetReduction(reduction);
             }
             entry.needsUpdate = true;
@@ -220,7 +234,9 @@ void SurfaceRenderer::setInputData(vtkSmartPointer<vtkImageData> imageData)
         LOG_INFO(std::format("Surface renderer input: {}x{}x{}", dims[0], dims[1], dims[2]));
     }
     for (auto& entry : impl_->surfaces) {
-        entry.needsUpdate = true;
+        if (!entry.isScalarSurface) {
+            entry.needsUpdate = true;
+        }
     }
 }
 
@@ -289,7 +305,9 @@ void SurfaceRenderer::updateSurface(size_t index, const SurfaceConfig& config)
 
     auto& entry = impl_->surfaces[index];
     entry.config = config;
-    entry.marchingCubes->SetValue(0, config.isovalue);
+    if (entry.flyingEdges) {
+        entry.flyingEdges->SetValue(0, config.isovalue);
+    }
 
     auto property = entry.actor->GetProperty();
     property->SetColor(config.color[0], config.color[1], config.color[2]);

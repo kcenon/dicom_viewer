@@ -38,9 +38,11 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 
 namespace dicom_viewer::services {
 
@@ -52,10 +54,11 @@ public:
     struct SessionEntry {
         std::unique_ptr<RenderSession> session;
         std::chrono::steady_clock::time_point lastActive;
-        uint32_t width;
-        uint32_t height;
-        uint32_t frameSeq = 0;
+        uint32_t width = 0;
+        uint32_t height = 0;
+        std::atomic<uint32_t> frameSeq{0};
         AdaptiveQualityController qualityController;
+        std::atomic<bool> active{true};
     };
 
     explicit Impl(const RenderSessionManagerConfig& config) : config_(config) {}
@@ -81,11 +84,11 @@ public:
         uint32_t w = (width > 0) ? width : config_.defaultWidth;
         uint32_t h = (height > 0) ? height : config_.defaultHeight;
 
-        SessionEntry entry;
-        entry.session = std::make_unique<RenderSession>(w, h);
-        entry.lastActive = std::chrono::steady_clock::now();
-        entry.width = w;
-        entry.height = h;
+        auto entry = std::make_shared<SessionEntry>();
+        entry->session = std::make_unique<RenderSession>(w, h);
+        entry->lastActive = std::chrono::steady_clock::now();
+        entry->width = w;
+        entry->height = h;
 
         sessions_.emplace(sessionId, std::move(entry));
 
@@ -108,15 +111,21 @@ public:
     bool destroySession(const std::string& sessionId)
     {
         std::lock_guard lock(mutex_);
-        bool removed = sessions_.erase(sessionId) > 0;
+        auto it = sessions_.find(sessionId);
+        if (it == sessions_.end()) {
+            return false;
+        }
 
-        if (removed && sessionStore_) {
+        it->second->active.store(false, std::memory_order_release);
+        sessions_.erase(it);
+
+        if (sessionStore_) {
             if (!sessionStore_->removeSession(sessionId)) {
                 spdlog::warn("Failed to remove session {} from store", sessionId);
             }
         }
 
-        return removed;
+        return true;
     }
 
     bool hasSession(const std::string& sessionId) const
@@ -132,7 +141,7 @@ public:
         if (it == sessions_.end()) {
             return nullptr;
         }
-        return it->second.session.get();
+        return it->second->session.get();
     }
 
     void touchSession(const std::string& sessionId)
@@ -140,7 +149,7 @@ public:
         std::lock_guard lock(mutex_);
         auto it = sessions_.find(sessionId);
         if (it != sessions_.end()) {
-            it->second.lastActive = std::chrono::steady_clock::now();
+            it->second->lastActive = std::chrono::steady_clock::now();
             if (sessionStore_) {
                 sessionStore_->touchSession(sessionId);
             }
@@ -152,8 +161,8 @@ public:
         std::lock_guard lock(mutex_);
         auto it = sessions_.find(sessionId);
         if (it != sessions_.end()) {
-            it->second.qualityController.onInteractionStart();
-            it->second.lastActive = std::chrono::steady_clock::now();
+            it->second->qualityController.onInteractionStart();
+            it->second->lastActive = std::chrono::steady_clock::now();
         }
     }
 
@@ -162,7 +171,7 @@ public:
         std::lock_guard lock(mutex_);
         auto it = sessions_.find(sessionId);
         if (it != sessions_.end()) {
-            it->second.qualityController.onInteractionEnd();
+            it->second->qualityController.onInteractionEnd();
         }
     }
 
@@ -174,7 +183,7 @@ public:
         if (it == sessions_.end()) {
             return nullptr;
         }
-        return &it->second.qualityController;
+        return &it->second->qualityController;
     }
 
     void setFrameReadyCallback(FrameReadyCallback callback)
@@ -225,10 +234,11 @@ public:
         size_t removed = 0;
 
         for (auto it = sessions_.begin(); it != sessions_.end(); ) {
-            if ((now - it->second.lastActive) > timeout) {
+            if ((now - it->second->lastActive) > timeout) {
                 if (sessionStore_) {
                     sessionStore_->removeSession(it->first);
                 }
+                it->second->active.store(false, std::memory_order_release);
                 it = sessions_.erase(it);
                 ++removed;
             } else {
@@ -286,8 +296,9 @@ private:
 
     void renderAllSessions()
     {
-        // Snapshot session IDs and callback under lock
-        std::vector<std::string> ids;
+        // Snapshot shared session entries and callback under lock, then release
+        // mutex_ before frame capture, encoding, and network delivery.
+        std::vector<std::pair<std::string, std::shared_ptr<SessionEntry>>> snapshots;
         FrameReadyCallback cb;
 
         {
@@ -296,31 +307,28 @@ private:
             if (!cb || sessions_.empty()) {
                 return;
             }
-            ids.reserve(sessions_.size());
-            for (const auto& [id, _] : sessions_) {
-                ids.push_back(id);
+            snapshots.reserve(sessions_.size());
+            for (const auto& [id, entry] : sessions_) {
+                snapshots.emplace_back(id, entry);
             }
         }
 
-        // Render each session (lock per session to avoid holding global lock)
-        for (const auto& id : ids) {
-            std::lock_guard lock(mutex_);
-            auto it = sessions_.find(id);
-            if (it == sessions_.end()) {
+        for (const auto& [id, entry] : snapshots) {
+            if (!entry->active.load(std::memory_order_acquire)) {
                 continue;
             }
 
-            auto& entry = it->second;
-
-            // Check adaptive quality controller
-            if (!entry.qualityController.shouldEmitFrame()) {
+            if (!entry->qualityController.shouldEmitFrame()) {
                 continue;
             }
 
-            auto frame = entry.session->captureVolumeFrame();
-            if (!frame.empty()) {
-                cb(id, frame, entry.width, entry.height);
-                ++entry.frameSeq;
+            if (entry->session->captureVolumeFrame(reusableFrameBuffer_) &&
+                !reusableFrameBuffer_.empty()) {
+                if (!entry->active.load(std::memory_order_acquire)) {
+                    continue;
+                }
+                cb(id, reusableFrameBuffer_, entry->width, entry->height);
+                entry->frameSeq.fetch_add(1, std::memory_order_relaxed);
             }
         }
     }
@@ -330,8 +338,9 @@ private:
     ISessionStore* sessionStore_ = nullptr;
 
     mutable std::mutex mutex_;
-    std::unordered_map<std::string, SessionEntry> sessions_;
+    std::unordered_map<std::string, std::shared_ptr<SessionEntry>> sessions_;
     FrameReadyCallback frameCallback_;
+    std::vector<uint8_t> reusableFrameBuffer_;
 
     std::atomic<bool> running_{false};
     std::thread renderThread_;

@@ -588,5 +588,79 @@ TEST_F(VolumeCalculatorTest, ProgressCallback) {
     EXPECT_DOUBLE_EQ(lastProgress, 1.0);
 }
 
+TEST_F(VolumeCalculatorTest, FusedSinglePassCalculateAllMatchesSingleCalculateParity) {
+    auto multiMap = LabelMapType::New();
+    LabelMapType::SizeType size = {{16, 16, 16}};
+    LabelMapType::IndexType start = {{0, 0, 0}};
+    LabelMapType::RegionType region;
+    region.SetSize(size);
+    region.SetIndex(start);
+    multiMap->SetRegions(region);
+    multiMap->Allocate();
+    multiMap->FillBuffer(0);
+
+    // Populate 4 labels of varying shapes
+    for (int z = 2; z <= 5; ++z) {
+        for (int y = 2; y <= 6; ++y) {
+            for (int x = 2; x <= 4; ++x) {
+                multiMap->SetPixel({{x, y, z}}, 1);
+            }
+        }
+    }
+    for (int z = 8; z <= 13; ++z) {
+        for (int y = 8; y <= 13; ++y) {
+            for (int x = 8; x <= 13; ++x) {
+                multiMap->SetPixel({{x, y, z}}, 5);
+            }
+        }
+    }
+    multiMap->SetPixel({{15, 15, 15}}, 12);
+    for (int z = 1; z <= 3; ++z) {
+        for (int y = 10; y <= 12; ++y) {
+            for (int x = 1; x <= 3; ++x) {
+                multiMap->SetPixel({{x, y, z}}, 200);
+            }
+        }
+    }
+
+    const SpacingType spacing = {0.5, 0.75, 2.0};
+    VolumeCalculator calculator;
+
+    auto allResults = calculator.calculateAll(multiMap, spacing, true);
+    ASSERT_EQ(allResults.size(), 4u);
+
+    const uint8_t expectedIds[4] = {1, 5, 12, 200};
+    for (size_t i = 0; i < 4; ++i) {
+        ASSERT_TRUE(allResults[i].has_value());
+        auto single = calculator.calculate(multiMap, expectedIds[i], spacing, true);
+        ASSERT_TRUE(single.has_value());
+
+        EXPECT_EQ(allResults[i]->labelId, single->labelId);
+        EXPECT_EQ(allResults[i]->voxelCount, single->voxelCount);
+        EXPECT_DOUBLE_EQ(allResults[i]->volumeMm3, single->volumeMm3);
+        EXPECT_DOUBLE_EQ(allResults[i]->volumeCm3, single->volumeCm3);
+        EXPECT_DOUBLE_EQ(allResults[i]->boundingBoxMm[0], single->boundingBoxMm[0]);
+        EXPECT_DOUBLE_EQ(allResults[i]->boundingBoxMm[1], single->boundingBoxMm[1]);
+        EXPECT_DOUBLE_EQ(allResults[i]->boundingBoxMm[2], single->boundingBoxMm[2]);
+        EXPECT_EQ(allResults[i]->surfaceAreaMm2.has_value(), single->surfaceAreaMm2.has_value());
+        if (single->surfaceAreaMm2.has_value()) {
+            EXPECT_DOUBLE_EQ(allResults[i]->surfaceAreaMm2.value(),
+                             single->surfaceAreaMm2.value());
+        }
+        EXPECT_EQ(allResults[i]->sphericity.has_value(), single->sphericity.has_value());
+    }
+}
+
+TEST_F(VolumeCalculatorTest, CalculateAllInvalidSpacingReturnsInvalidSpacingPerLabel) {
+    VolumeCalculator calculator;
+    const SpacingType badSpacing = {0.0, 1.0, 1.0};
+    auto results = calculator.calculateAll(testLabelMap_, badSpacing, false);
+    ASSERT_EQ(results.size(), 2u);
+    EXPECT_FALSE(results[0].has_value());
+    EXPECT_EQ(results[0].error().code, VolumeError::Code::InvalidSpacing);
+    EXPECT_FALSE(results[1].has_value());
+    EXPECT_EQ(results[1].error().code, VolumeError::Code::InvalidSpacing);
+}
+
 }  // namespace
 }  // namespace dicom_viewer::services

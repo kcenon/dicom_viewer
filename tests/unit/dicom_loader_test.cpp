@@ -32,8 +32,20 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <vector>
+
+#include <gdcmDataElement.h>
+#include <gdcmDataSet.h>
+#include <gdcmFile.h>
+#include <gdcmFileMetaInformation.h>
+#include <gdcmTag.h>
+#include <gdcmTransferSyntax.h>
+#include <gdcmUIDGenerator.h>
+#include <gdcmVR.h>
+#include <gdcmWriter.h>
 
 namespace dicom_viewer::core::test {
 
@@ -529,6 +541,153 @@ TEST_F(DicomLoaderTest, MRImageTypeIs3DUnsignedShort)
 {
     static_assert(MRImageType::ImageDimension == 3);
     static_assert(std::is_same_v<MRImageType::PixelType, unsigned short>);
+}
+
+// ============================================================================
+// Metadata-only scanDirectory, loadFile, and isEnhancedDicom tests (#586)
+// ============================================================================
+namespace {
+
+void insertStrTag(gdcm::DataSet& ds, const gdcm::Tag& tag, const std::string& val)
+{
+    gdcm::DataElement de(tag);
+    de.SetByteValue(val.c_str(), static_cast<uint32_t>(val.size()));
+    ds.Insert(de);
+}
+
+void insertUsTag(gdcm::DataSet& ds, const gdcm::Tag& tag, uint16_t val)
+{
+    gdcm::DataElement de(tag);
+    de.SetByteValue(reinterpret_cast<const char*>(&val), sizeof(uint16_t));
+    de.SetVR(gdcm::VR::US);
+    ds.Insert(de);
+}
+
+void writeSyntheticSliceDicom(
+    const std::filesystem::path& path,
+    const std::string& sopClassUid,
+    const std::string& studyUid,
+    const std::string& seriesUid,
+    int instanceNum,
+    double zPos)
+{
+    gdcm::Writer writer;
+    writer.SetFileName(path.string().c_str());
+    auto& file = writer.GetFile();
+    auto& ds = file.GetDataSet();
+
+    gdcm::UIDGenerator uidGen;
+    const std::string sopInstUid = uidGen.Generate();
+
+    insertStrTag(ds, gdcm::Tag{0x0008, 0x0016}, sopClassUid);
+    insertStrTag(ds, gdcm::Tag{0x0008, 0x0018}, sopInstUid);
+    insertStrTag(ds, gdcm::Tag{0x0008, 0x0060}, "CT");
+    insertStrTag(ds, gdcm::Tag{0x0010, 0x0010}, "Test^Patient");
+    insertStrTag(ds, gdcm::Tag{0x0010, 0x0020}, "PAT001");
+    insertStrTag(ds, gdcm::Tag{0x0020, 0x000d}, studyUid);
+    insertStrTag(ds, gdcm::Tag{0x0020, 0x000e}, seriesUid);
+    insertStrTag(ds, gdcm::Tag{0x0020, 0x0011}, "1");
+    insertStrTag(ds, gdcm::Tag{0x0020, 0x0013}, std::to_string(instanceNum));
+    insertStrTag(ds, gdcm::Tag{0x0020, 0x0032}, "0.0\\0.0\\" + std::to_string(zPos));
+    insertStrTag(ds, gdcm::Tag{0x0020, 0x0037}, "1.0\\0.0\\0.0\\0.0\\1.0\\0.0");
+    insertStrTag(ds, gdcm::Tag{0x0020, 0x1041}, std::to_string(zPos));
+
+    insertUsTag(ds, gdcm::Tag{0x0028, 0x0002}, 1);
+    insertStrTag(ds, gdcm::Tag{0x0028, 0x0004}, "MONOCHROME2");
+    insertUsTag(ds, gdcm::Tag{0x0028, 0x0010}, 4);
+    insertUsTag(ds, gdcm::Tag{0x0028, 0x0011}, 4);
+    insertStrTag(ds, gdcm::Tag{0x0028, 0x0030}, "0.5\\0.5");
+    insertUsTag(ds, gdcm::Tag{0x0028, 0x0100}, 16);
+    insertUsTag(ds, gdcm::Tag{0x0028, 0x0101}, 16);
+    insertUsTag(ds, gdcm::Tag{0x0028, 0x0102}, 15);
+    insertUsTag(ds, gdcm::Tag{0x0028, 0x0103}, 1);
+    insertStrTag(ds, gdcm::Tag{0x0028, 0x1052}, "-1024");
+    insertStrTag(ds, gdcm::Tag{0x0028, 0x1053}, "1");
+
+    std::vector<short> pixels(16, static_cast<short>(100 + instanceNum));
+    gdcm::DataElement pxDe(gdcm::Tag{0x7FE0, 0x0010});
+    pxDe.SetByteValue(reinterpret_cast<const char*>(pixels.data()),
+                      static_cast<uint32_t>(pixels.size() * sizeof(short)));
+    pxDe.SetVR(gdcm::VR::OW);
+    ds.Insert(pxDe);
+
+    auto& fmi = file.GetHeader();
+    fmi.Clear();
+    fmi.SetDataSetTransferSyntax(gdcm::TransferSyntax::ExplicitVRLittleEndian);
+    gdcm::DataElement msSop(gdcm::Tag{0x0002, 0x0002});
+    msSop.SetByteValue(sopClassUid.c_str(), static_cast<uint32_t>(sopClassUid.size()));
+    msSop.SetVR(gdcm::VR::UI);
+    fmi.Insert(msSop);
+    gdcm::DataElement msInst(gdcm::Tag{0x0002, 0x0003});
+    msInst.SetByteValue(sopInstUid.c_str(), static_cast<uint32_t>(sopInstUid.size()));
+    msInst.SetVR(gdcm::VR::UI);
+    fmi.Insert(msInst);
+
+    EXPECT_TRUE(writer.Write());
+}
+
+}  // namespace
+
+TEST_F(DicomLoaderTest, ScanDirectoryAndLoadFileExtractMetadataFromSyntheticSeries)
+{
+    auto seriesDir = tempDir_ / "classic_ct_series";
+    std::filesystem::create_directories(seriesDir);
+
+    gdcm::UIDGenerator uidGen;
+    const std::string studyUid = uidGen.Generate();
+    const std::string seriesUid = uidGen.Generate();
+    const std::string classicCtSop = "1.2.840.10008.5.1.4.1.1.2";
+
+    // Write 3 slices out of spatial order
+    writeSyntheticSliceDicom(seriesDir / "slice_a.dcm", classicCtSop, studyUid, seriesUid, 3, 10.0);
+    writeSyntheticSliceDicom(seriesDir / "slice_b.dcm", classicCtSop, studyUid, seriesUid, 1, 0.0);
+    writeSyntheticSliceDicom(seriesDir / "slice_c.dcm", classicCtSop, studyUid, seriesUid, 2, 5.0);
+
+    DicomLoader loader;
+    auto scanResult = loader.scanDirectory(seriesDir);
+    ASSERT_TRUE(scanResult.has_value()) << scanResult.error().message;
+    ASSERT_EQ(scanResult.value().size(), 1u);
+
+    const auto& slices = scanResult.value().begin()->second;
+    ASSERT_EQ(slices.size(), 3u);
+    EXPECT_DOUBLE_EQ(slices[0].imagePosition[2], 0.0);
+    EXPECT_EQ(slices[0].instanceNumber, 1);
+    EXPECT_DOUBLE_EQ(slices[1].imagePosition[2], 5.0);
+    EXPECT_EQ(slices[1].instanceNumber, 2);
+    EXPECT_DOUBLE_EQ(slices[2].imagePosition[2], 10.0);
+    EXPECT_EQ(slices[2].instanceNumber, 3);
+
+    auto metaResult = loader.loadFile(slices[0].filePath);
+    ASSERT_TRUE(metaResult.has_value()) << metaResult.error().message;
+    EXPECT_EQ(metaResult->rows, 4);
+    EXPECT_EQ(metaResult->columns, 4);
+    EXPECT_EQ(metaResult->modality, "CT");
+    EXPECT_DOUBLE_EQ(metaResult->pixelSpacingX, 0.5);
+    EXPECT_DOUBLE_EQ(metaResult->pixelSpacingY, 0.5);
+    EXPECT_DOUBLE_EQ(metaResult->rescaleSlope, 1.0);
+    EXPECT_DOUBLE_EQ(metaResult->rescaleIntercept, -1024.0);
+}
+
+TEST_F(DicomLoaderTest, IsEnhancedDicomDetectsEnhancedVsClassic)
+{
+    gdcm::UIDGenerator uidGen;
+    const std::string studyUid = uidGen.Generate();
+    const std::string seriesUid = uidGen.Generate();
+
+    auto classicPath = tempDir_ / "classic_ct.dcm";
+    auto enhancedCtPath = tempDir_ / "enhanced_ct.dcm";
+    auto enhancedMrPath = tempDir_ / "enhanced_mr.dcm";
+    auto enhancedXaPath = tempDir_ / "enhanced_xa.dcm";
+
+    writeSyntheticSliceDicom(classicPath, "1.2.840.10008.5.1.4.1.1.2", studyUid, seriesUid, 1, 0.0);
+    writeSyntheticSliceDicom(enhancedCtPath, "1.2.840.10008.5.1.4.1.1.2.1", studyUid, seriesUid, 1, 0.0);
+    writeSyntheticSliceDicom(enhancedMrPath, "1.2.840.10008.5.1.4.1.1.4.1", studyUid, seriesUid, 1, 0.0);
+    writeSyntheticSliceDicom(enhancedXaPath, "1.2.840.10008.5.1.4.1.1.12.1.1", studyUid, seriesUid, 1, 0.0);
+
+    EXPECT_FALSE(DicomLoader::isEnhancedDicom(classicPath));
+    EXPECT_TRUE(DicomLoader::isEnhancedDicom(enhancedCtPath));
+    EXPECT_TRUE(DicomLoader::isEnhancedDicom(enhancedMrPath));
+    EXPECT_TRUE(DicomLoader::isEnhancedDicom(enhancedXaPath));
 }
 
 } // namespace dicom_viewer::core::test

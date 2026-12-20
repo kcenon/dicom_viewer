@@ -691,5 +691,118 @@ TEST(ImageConverterCrossType, SameOriginAcrossTypes) {
     EXPECT_NEAR(ctOrigin[2], mrOrigin[2], 1e-10);
 }
 
+// =============================================================================
+// Zero-Copy and Lifetime Pinning Tests (#586)
+// =============================================================================
+
+TEST(ImageConverterZeroCopyTest, ItkToVtkSharesUnderlyingBufferPointer) {
+    auto ctImg = createTestImage<CTImageType>(8, 8, 4);
+    fillWithGradient<CTImageType>(ctImg);
+    auto vtkCT = ImageConverter::itkToVtk(ctImg);
+    ASSERT_NE(vtkCT, nullptr);
+    EXPECT_EQ(vtkCT->GetScalarPointer(), static_cast<void*>(ctImg->GetBufferPointer()));
+
+    auto mrImg = createTestImage<MRImageType>(8, 8, 4);
+    fillWithGradient<MRImageType>(mrImg);
+    auto vtkMR = ImageConverter::itkToVtk(mrImg);
+    ASSERT_NE(vtkMR, nullptr);
+    EXPECT_EQ(vtkMR->GetScalarPointer(), static_cast<void*>(mrImg->GetBufferPointer()));
+
+    auto floatImg = createTestImage<FloatImageType>(8, 8, 4);
+    fillWithGradient<FloatImageType>(floatImg);
+    auto vtkFloat = ImageConverter::itkToVtk(floatImg);
+    ASSERT_NE(vtkFloat, nullptr);
+    EXPECT_EQ(vtkFloat->GetScalarPointer(), static_cast<void*>(floatImg->GetBufferPointer()));
+}
+
+TEST(ImageConverterZeroCopyTest, PinnedItkMemorySurvivesItkPointerResetAndShallowCopy) {
+    vtkSmartPointer<vtkImageData> shallow = vtkSmartPointer<vtkImageData>::New();
+    short* originalPtr = nullptr;
+
+    {
+        auto itkImg = createTestImage<CTImageType>(6, 6, 4);
+        fillWithGradient<CTImageType>(itkImg);
+        originalPtr = itkImg->GetBufferPointer();
+
+        auto vtkImg = ImageConverter::itkToVtk(itkImg);
+        ASSERT_NE(vtkImg, nullptr);
+        EXPECT_EQ(vtkImg->GetScalarPointer(), static_cast<void*>(originalPtr));
+
+        // Drop ITK SmartPointer while VTK image is alive
+        itkImg = nullptr;
+
+        // Shallow copy shares underlying vtkDataArray; drop original vtkImg too
+        shallow->ShallowCopy(vtkImg);
+        vtkImg = nullptr;
+    }
+
+    // Memory must still be pinned via DeleteEvent observer on the shared vtkDataArray
+    ASSERT_NE(shallow->GetScalarPointer(), nullptr);
+    EXPECT_EQ(shallow->GetScalarPointer(), static_cast<void*>(originalPtr));
+    const auto* data = static_cast<const short*>(shallow->GetScalarPointer());
+    for (int i = 0; i < 6 * 6 * 4; ++i) {
+        EXPECT_EQ(data[i], static_cast<short>(i));
+    }
+}
+
+TEST(ImageConverterZeroCopyTest, ItkMemoryRemainsValidWhenVtkDestroyedFirst) {
+    auto itkImg = createTestImage<CTImageType>(6, 6, 4);
+    fillWithConstant<CTImageType>(itkImg, -350);
+
+    {
+        auto vtkImg = ImageConverter::itkToVtk(itkImg);
+        ASSERT_NE(vtkImg, nullptr);
+        EXPECT_EQ(vtkImg->GetScalarPointer(), static_cast<void*>(itkImg->GetBufferPointer()));
+    }
+
+    // VTK image destroyed (save=1 must not free ITK buffer)
+    CTImageType::IndexType idx = {2, 3, 1};
+    EXPECT_EQ(itkImg->GetPixel(idx), -350);
+    itkImg->SetPixel(idx, 777);
+    EXPECT_EQ(itkImg->GetPixel(idx), 777);
+}
+
+TEST(ImageConverterZeroCopyTest, NullAndUnallocatedImagesReturnNullptr) {
+    EXPECT_EQ(ImageConverter::itkToVtk(CTImageType::Pointer{}), nullptr);
+    EXPECT_EQ(ImageConverter::itkToVtk(MRImageType::Pointer{}), nullptr);
+    EXPECT_EQ(ImageConverter::itkToVtk(FloatImageType::Pointer{}), nullptr);
+
+    auto unallocated = CTImageType::New();
+    EXPECT_EQ(ImageConverter::itkToVtk(unallocated), nullptr);
+}
+
+TEST(HUConversionLutTest, LargeVolumeLutMatchesScalarTruncationAndIdentityShortCircuit) {
+    // 32x32x16 = 16384 voxels (> 4096 LUT threshold)
+    auto identityImg = createTestImage<CTImageType>(32, 32, 16);
+    fillWithGradient<CTImageType>(identityImg);
+    std::vector<short> expectedIdentity(32 * 32 * 16);
+    std::copy_n(identityImg->GetBufferPointer(), expectedIdentity.size(), expectedIdentity.begin());
+
+    ImageConverter::applyHUConversion(identityImg, 1.0, 0.0);
+    for (size_t i = 0; i < expectedIdentity.size(); ++i) {
+        EXPECT_EQ(identityImg->GetBufferPointer()[i], expectedIdentity[i]);
+    }
+
+    // Non-identity slope/intercept with fractional rounding check (truncation toward zero)
+    auto testImg = createTestImage<CTImageType>(32, 32, 16);
+    short* buf = testImg->GetBufferPointer();
+    for (size_t i = 0; i < 32 * 32 * 16; ++i) {
+        buf[i] = static_cast<short>(static_cast<int>(i % 4000) - 1500);
+    }
+
+    constexpr double slope = 0.75;
+    constexpr double intercept = -512.3;
+    std::vector<short> reference(32 * 32 * 16);
+    for (size_t i = 0; i < reference.size(); ++i) {
+        const double val = static_cast<double>(buf[i]) * slope + intercept;
+        reference[i] = static_cast<short>(std::clamp(val, -32768.0, 32767.0));
+    }
+
+    ImageConverter::applyHUConversion(testImg, slope, intercept);
+    for (size_t i = 0; i < reference.size(); ++i) {
+        EXPECT_EQ(testImg->GetBufferPointer()[i], reference[i]) << "Mismatch at voxel " << i;
+    }
+}
+
 }  // namespace
 }  // namespace dicom_viewer::core

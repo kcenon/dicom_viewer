@@ -28,9 +28,12 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "core/hounsfield_converter.hpp"
+#include "core/detail/parallel_for.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <memory>
 
 #include <itkImageRegionIterator.h>
 
@@ -99,18 +102,82 @@ void HounsfieldConverter::applyToImage(
         return;
     }
 
-    using IteratorType = itk::ImageRegionIterator<CTImageType>;
-    IteratorType it(image, image->GetLargestPossibleRegion());
+    if (slope == 1.0 && intercept == 0.0 && !clamp) {
+        return;
+    }
 
-    for (it.GoToBegin(); !it.IsAtEnd(); ++it) {
-        double hu = convert(it.Get(), slope, intercept);
+    const auto buffered = image->GetBufferedRegion();
+    const auto largest = image->GetLargestPossibleRegion();
+    short* buffer = image->GetBufferPointer();
+    const size_t numPixels = buffered.GetNumberOfPixels();
 
+    if (!buffer || numPixels == 0) {
+        return;
+    }
+
+    if (buffered != largest) {
+        using IteratorType = itk::ImageRegionIterator<CTImageType>;
+        IteratorType it(image, largest);
+
+        for (it.GoToBegin(); !it.IsAtEnd(); ++it) {
+            double hu = convert(it.Get(), slope, intercept);
+            if (clamp) {
+                hu = clampHU(hu);
+            }
+            it.Set(static_cast<short>(std::round(std::clamp(hu, -32768.0, 32767.0))));
+        }
+        image->Modified();
+        return;
+    }
+
+    if (slope == 1.0 && intercept == 0.0) {
+        // Pure clamp fast path when rescale is identity
+        constexpr short kMinHu = static_cast<short>(hounsfield::MinHU);
+        constexpr short kMaxHu = static_cast<short>(hounsfield::MaxHU);
+        detail::parallelForChunks(
+            numPixels, 65536,
+            [buffer, kMinHu, kMaxHu](size_t begin, size_t end) {
+                for (size_t i = begin; i < end; ++i) {
+                    buffer[i] = std::clamp(buffer[i], kMinHu, kMaxHu);
+                }
+            });
+        image->Modified();
+        return;
+    }
+
+    if (numPixels < 4096) {
+        for (size_t i = 0; i < numPixels; ++i) {
+            double hu = convert(buffer[i], slope, intercept);
+            if (clamp) {
+                hu = clampHU(hu);
+            }
+            buffer[i] = static_cast<short>(
+                std::round(std::clamp(hu, -32768.0, 32767.0)));
+        }
+        image->Modified();
+        return;
+    }
+
+    auto lut = std::make_unique<short[]>(65536);
+    for (int v = -32768; v <= 32767; ++v) {
+        double hu = static_cast<double>(v) * slope + intercept;
         if (clamp) {
             hu = clampHU(hu);
         }
-
-        it.Set(static_cast<short>(std::round(hu)));
+        lut[static_cast<size_t>(v + 32768)] =
+            static_cast<short>(std::round(std::clamp(hu, -32768.0, 32767.0)));
     }
+
+    const short* lutPtr = lut.get();
+    detail::parallelForChunks(
+        numPixels, 65536,
+        [buffer, lutPtr](size_t begin, size_t end) {
+            for (size_t i = begin; i < end; ++i) {
+                buffer[i] = lutPtr[static_cast<size_t>(
+                    static_cast<int>(buffer[i]) + 32768)];
+            }
+        });
+    image->Modified();
 }
 
 void HounsfieldConverter::applyToImage(

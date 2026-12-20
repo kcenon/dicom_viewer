@@ -30,21 +30,23 @@
 #include "services/measurement/volume_calculator.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <format>
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <numeric>
-#include <set>
 #include <sstream>
 
 #include <kcenon/common/logging/log_macros.h>
 
-#include <itkImageRegionConstIterator.h>
-#include <itkLabelStatisticsImageFilter.h>
+#include <itkImageRegionConstIteratorWithIndex.h>
 
+#include <vtkFlyingEdges3D.h>
 #include <vtkImageData.h>
-#include <vtkMarchingCubes.h>
 #include <vtkMassProperties.h>
 #include <vtkSmartPointer.h>
 
@@ -201,113 +203,276 @@ class VolumeCalculator::Impl {
 public:
     ProgressCallback progressCallback;
 
-    // Find all unique label IDs in the label map
-    std::set<uint8_t> findAllLabels(LabelMapType::Pointer labelMap) {
-        std::set<uint8_t> labels;
+    struct LabelAccumulator {
+        int64_t voxelCount = 0;
+        int minX = std::numeric_limits<int>::max();
+        int maxX = std::numeric_limits<int>::min();
+        int minY = std::numeric_limits<int>::max();
+        int maxY = std::numeric_limits<int>::min();
+        int minZ = std::numeric_limits<int>::max();
+        int maxZ = std::numeric_limits<int>::min();
 
-        using IteratorType = itk::ImageRegionConstIterator<LabelMapType>;
-        IteratorType it(labelMap, labelMap->GetLargestPossibleRegion());
+        void update(int x, int y, int z) noexcept {
+            ++voxelCount;
+            minX = std::min(minX, x);
+            maxX = std::max(maxX, x);
+            minY = std::min(minY, y);
+            maxY = std::max(maxY, y);
+            minZ = std::min(minZ, z);
+            maxZ = std::max(maxZ, z);
+        }
+    };
 
-        for (it.GoToBegin(); !it.IsAtEnd(); ++it) {
-            uint8_t val = it.Get();
-            if (val > 0) {  // Exclude background
-                labels.insert(val);
-            }
+    static VolumeResult buildVolumeResult(
+        uint8_t labelId,
+        const LabelAccumulator& acc,
+        const SpacingType& spacing)
+    {
+        VolumeResult result;
+        result.labelId = labelId;
+        result.voxelCount = acc.voxelCount;
+
+        const double voxelVolume = spacing[0] * spacing[1] * spacing[2];
+        result.volumeMm3 = static_cast<double>(acc.voxelCount) * voxelVolume;
+        result.volumeCm3 = result.volumeMm3 / 1000.0;
+        result.volumeML = result.volumeCm3;
+
+        if (acc.maxX >= acc.minX) {
+            result.boundingBoxMm = {
+                static_cast<double>(acc.maxX - acc.minX + 1) * spacing[0],
+                static_cast<double>(acc.maxY - acc.minY + 1) * spacing[1],
+                static_cast<double>(acc.maxZ - acc.minZ + 1) * spacing[2]
+            };
         }
 
-        return labels;
+        return result;
     }
 
-    // Calculate bounding box for a label
-    std::array<double, 3> calculateBoundingBox(
+    static vtkSmartPointer<vtkImageData> allocateBinaryVtkImage(
         LabelMapType::Pointer labelMap,
-        uint8_t labelId,
-        const SpacingType& spacing
-    ) {
-        auto region = labelMap->GetLargestPossibleRegion();
-        auto size = region.GetSize();
-
-        int minX = static_cast<int>(size[0]), maxX = 0;
-        int minY = static_cast<int>(size[1]), maxY = 0;
-        int minZ = static_cast<int>(size[2]), maxZ = 0;
-
-        using IteratorType = itk::ImageRegionConstIterator<LabelMapType>;
-        IteratorType it(labelMap, region);
-
-        LabelMapType::IndexType idx;
-        for (it.GoToBegin(); !it.IsAtEnd(); ++it) {
-            if (it.Get() == labelId) {
-                idx = it.GetIndex();
-                minX = std::min(minX, static_cast<int>(idx[0]));
-                maxX = std::max(maxX, static_cast<int>(idx[0]));
-                minY = std::min(minY, static_cast<int>(idx[1]));
-                maxY = std::max(maxY, static_cast<int>(idx[1]));
-                minZ = std::min(minZ, static_cast<int>(idx[2]));
-                maxZ = std::max(maxZ, static_cast<int>(idx[2]));
-            }
-        }
-
-        if (maxX < minX) {
-            return {0.0, 0.0, 0.0};
-        }
-
-        return {
-            static_cast<double>(maxX - minX + 1) * spacing[0],
-            static_cast<double>(maxY - minY + 1) * spacing[1],
-            static_cast<double>(maxZ - minZ + 1) * spacing[2]
-        };
-    }
-
-    // Create VTK image data from label map for marching cubes
-    vtkSmartPointer<vtkImageData> createVtkBinaryImage(
-        LabelMapType::Pointer labelMap,
-        uint8_t labelId,
-        const SpacingType& spacing
-    ) {
-        auto region = labelMap->GetLargestPossibleRegion();
-        auto size = region.GetSize();
-        auto origin = labelMap->GetOrigin();
+        const SpacingType& spacing)
+    {
+        const auto region = labelMap->GetLargestPossibleRegion();
+        const auto size = region.GetSize();
+        const auto origin = labelMap->GetOrigin();
 
         auto vtkImage = vtkSmartPointer<vtkImageData>::New();
         vtkImage->SetDimensions(
             static_cast<int>(size[0]),
             static_cast<int>(size[1]),
-            static_cast<int>(size[2])
-        );
+            static_cast<int>(size[2]));
         vtkImage->SetSpacing(spacing[0], spacing[1], spacing[2]);
         vtkImage->SetOrigin(origin[0], origin[1], origin[2]);
         vtkImage->AllocateScalars(VTK_UNSIGNED_CHAR, 1);
+        return vtkImage;
+    }
 
+    // Fused single-pass scan for count, bounding box, and optional binary mask
+    LabelAccumulator scanSingleLabel(
+        LabelMapType::Pointer labelMap,
+        uint8_t labelId,
+        const SpacingType& spacing,
+        vtkSmartPointer<vtkImageData>* outBinaryImage)
+    {
+        LabelAccumulator acc;
+        const auto largest = labelMap->GetLargestPossibleRegion();
+        const auto buffered = labelMap->GetBufferedRegion();
+        const auto size = largest.GetSize();
+        const auto index = largest.GetIndex();
+
+        const int sx = static_cast<int>(size[0]);
+        const int sy = static_cast<int>(size[1]);
+        const int sz = static_cast<int>(size[2]);
+
+        vtkSmartPointer<vtkImageData> vtkImage;
+        unsigned char* dstPtr = nullptr;
+        if (outBinaryImage) {
+            vtkImage = allocateBinaryVtkImage(labelMap, spacing);
+            dstPtr = static_cast<unsigned char*>(vtkImage->GetScalarPointer());
+        }
+
+        const uint8_t* srcBase = labelMap->GetBufferPointer();
+        if (srcBase && buffered == largest && sx > 0 && sy > 0 && sz > 0) {
+            const int ix0 = static_cast<int>(index[0]);
+            const int iy0 = static_cast<int>(index[1]);
+            const int iz0 = static_cast<int>(index[2]);
+            const size_t sliceStride = static_cast<size_t>(sx) * static_cast<size_t>(sy);
+
+            for (int z = 0; z < sz; ++z) {
+                const uint8_t* sliceSrc = srcBase + static_cast<size_t>(z) * sliceStride;
+                unsigned char* sliceDst = dstPtr
+                    ? (dstPtr + static_cast<size_t>(z) * sliceStride)
+                    : nullptr;
+
+                for (int y = 0; y < sy; ++y) {
+                    const uint8_t* rowSrc = sliceSrc + static_cast<size_t>(y) * static_cast<size_t>(sx);
+                    unsigned char* rowDst = sliceDst
+                        ? (sliceDst + static_cast<size_t>(y) * static_cast<size_t>(sx))
+                        : nullptr;
+
+                    int rowMinX = sx;
+                    int rowMaxX = -1;
+                    int64_t rowCount = 0;
+
+                    for (int x = 0; x < sx; ++x) {
+                        const bool match = (rowSrc[x] == labelId);
+                        if (rowDst) {
+                            rowDst[x] = match ? 255 : 0;
+                        }
+                        if (match) {
+                            if (rowCount == 0) {
+                                rowMinX = x;
+                            }
+                            rowMaxX = x;
+                            ++rowCount;
+                        }
+                    }
+
+                    if (rowCount > 0) {
+                        acc.voxelCount += rowCount;
+                        acc.minX = std::min(acc.minX, ix0 + rowMinX);
+                        acc.maxX = std::max(acc.maxX, ix0 + rowMaxX);
+                        acc.minY = std::min(acc.minY, iy0 + y);
+                        acc.maxY = std::max(acc.maxY, iy0 + y);
+                        acc.minZ = std::min(acc.minZ, iz0 + z);
+                        acc.maxZ = std::max(acc.maxZ, iz0 + z);
+                    }
+                }
+            }
+        } else {
+            using IteratorType = itk::ImageRegionConstIteratorWithIndex<LabelMapType>;
+            IteratorType it(labelMap, largest);
+            size_t i = 0;
+            for (it.GoToBegin(); !it.IsAtEnd(); ++it, ++i) {
+                const bool match = (it.Get() == labelId);
+                if (dstPtr) {
+                    dstPtr[i] = match ? 255 : 0;
+                }
+                if (match) {
+                    const auto idx = it.GetIndex();
+                    acc.update(
+                        static_cast<int>(idx[0]),
+                        static_cast<int>(idx[1]),
+                        static_cast<int>(idx[2]));
+                }
+            }
+        }
+
+        if (outBinaryImage) {
+            *outBinaryImage = std::move(vtkImage);
+        }
+        return acc;
+    }
+
+    // Single-pass accumulation across all label IDs [1..255]
+    std::array<LabelAccumulator, 256> scanAllLabels(LabelMapType::Pointer labelMap) {
+        std::array<LabelAccumulator, 256> stats;
+
+        const auto largest = labelMap->GetLargestPossibleRegion();
+        const auto buffered = labelMap->GetBufferedRegion();
+        const auto size = largest.GetSize();
+        const auto index = largest.GetIndex();
+
+        const int sx = static_cast<int>(size[0]);
+        const int sy = static_cast<int>(size[1]);
+        const int sz = static_cast<int>(size[2]);
+
+        const uint8_t* srcBase = labelMap->GetBufferPointer();
+        if (srcBase && buffered == largest && sx > 0 && sy > 0 && sz > 0) {
+            const int ix0 = static_cast<int>(index[0]);
+            const int iy0 = static_cast<int>(index[1]);
+            const int iz0 = static_cast<int>(index[2]);
+            const size_t sliceStride = static_cast<size_t>(sx) * static_cast<size_t>(sy);
+
+            for (int z = 0; z < sz; ++z) {
+                const uint8_t* sliceSrc = srcBase + static_cast<size_t>(z) * sliceStride;
+                const int worldZ = iz0 + z;
+
+                for (int y = 0; y < sy; ++y) {
+                    const uint8_t* rowSrc = sliceSrc + static_cast<size_t>(y) * static_cast<size_t>(sx);
+                    const int worldY = iy0 + y;
+
+                    for (int x = 0; x < sx; ++x) {
+                        const uint8_t val = rowSrc[x];
+                        if (val > 0) {
+                            stats[val].update(ix0 + x, worldY, worldZ);
+                        }
+                    }
+                }
+            }
+        } else {
+            using IteratorType = itk::ImageRegionConstIteratorWithIndex<LabelMapType>;
+            IteratorType it(labelMap, largest);
+            for (it.GoToBegin(); !it.IsAtEnd(); ++it) {
+                const uint8_t val = it.Get();
+                if (val > 0) {
+                    const auto idx = it.GetIndex();
+                    stats[val].update(
+                        static_cast<int>(idx[0]),
+                        static_cast<int>(idx[1]),
+                        static_cast<int>(idx[2]));
+                }
+            }
+        }
+
+        return stats;
+    }
+
+    // Create VTK image data from label map for isosurface extraction
+    vtkSmartPointer<vtkImageData> createVtkBinaryImage(
+        LabelMapType::Pointer labelMap,
+        uint8_t labelId,
+        const SpacingType& spacing)
+    {
+        auto vtkImage = allocateBinaryVtkImage(labelMap, spacing);
         unsigned char* ptr = static_cast<unsigned char*>(vtkImage->GetScalarPointer());
 
-        using IteratorType = itk::ImageRegionConstIterator<LabelMapType>;
-        IteratorType it(labelMap, region);
+        const auto largest = labelMap->GetLargestPossibleRegion();
+        const auto buffered = labelMap->GetBufferedRegion();
+        const size_t numPixels = largest.GetNumberOfPixels();
+        const uint8_t* srcBase = labelMap->GetBufferPointer();
 
-        size_t i = 0;
-        for (it.GoToBegin(); !it.IsAtEnd(); ++it, ++i) {
-            ptr[i] = (it.Get() == labelId) ? 255 : 0;
+        if (srcBase && buffered == largest && numPixels > 0) {
+            for (size_t i = 0; i < numPixels; ++i) {
+                ptr[i] = (srcBase[i] == labelId) ? 255 : 0;
+            }
+        } else {
+            using IteratorType = itk::ImageRegionConstIteratorWithIndex<LabelMapType>;
+            IteratorType it(labelMap, largest);
+            size_t i = 0;
+            for (it.GoToBegin(); !it.IsAtEnd(); ++it, ++i) {
+                ptr[i] = (it.Get() == labelId) ? 255 : 0;
+            }
         }
 
         return vtkImage;
     }
 
-    // Calculate surface area using marching cubes
-    std::optional<double> calculateSurfaceArea(
-        LabelMapType::Pointer labelMap,
-        uint8_t labelId,
-        const SpacingType& spacing
-    ) {
+    // Calculate surface area using parallel Flying Edges 3D
+    std::optional<double> calculateSurfaceAreaFromBinaryImage(
+        vtkSmartPointer<vtkImageData> vtkImage)
+    {
+        if (!vtkImage) {
+            return std::nullopt;
+        }
+
+        int dims[3] = {0, 0, 0};
+        vtkImage->GetDimensions(dims);
+        if (dims[0] < 2 || dims[1] < 2 || dims[2] < 2) {
+            return std::nullopt;
+        }
+
         try {
-            auto vtkImage = createVtkBinaryImage(labelMap, labelId, spacing);
+            auto flyingEdges = vtkSmartPointer<vtkFlyingEdges3D>::New();
+            flyingEdges->SetInputData(vtkImage);
+            flyingEdges->SetValue(0, 127.5);  // Threshold between 0 and 255
+            flyingEdges->ComputeNormalsOff();
+            flyingEdges->ComputeGradientsOff();
+            flyingEdges->ComputeScalarsOff();
+            flyingEdges->Update();
 
-            auto marchingCubes = vtkSmartPointer<vtkMarchingCubes>::New();
-            marchingCubes->SetInputData(vtkImage);
-            marchingCubes->SetValue(0, 127.5);  // Threshold between 0 and 255
-            marchingCubes->ComputeNormalsOff();
-            marchingCubes->Update();
-
-            auto mesh = marchingCubes->GetOutput();
-            if (mesh->GetNumberOfPolys() == 0) {
+            auto mesh = flyingEdges->GetOutput();
+            if (!mesh || mesh->GetNumberOfPolys() == 0) {
                 return std::nullopt;
             }
 
@@ -386,40 +551,24 @@ VolumeCalculator::calculate(LabelMapType::Pointer labelMap,
         });
     }
 
-    // Count voxels with the specified label
-    int64_t voxelCount = 0;
-    using IteratorType = itk::ImageRegionConstIterator<LabelMapType>;
-    IteratorType it(labelMap, labelMap->GetLargestPossibleRegion());
+    // Fused single pass: count voxels, compute bounding box, and build binary mask if needed
+    vtkSmartPointer<vtkImageData> binaryImage;
+    const auto acc = impl_->scanSingleLabel(
+        labelMap, labelId, spacing, computeSurfaceArea ? &binaryImage : nullptr);
 
-    for (it.GoToBegin(); !it.IsAtEnd(); ++it) {
-        if (it.Get() == labelId) {
-            ++voxelCount;
-        }
-    }
-
-    if (voxelCount == 0) {
+    if (acc.voxelCount == 0) {
         return std::unexpected(VolumeError{
             VolumeError::Code::LabelNotFound,
             "No voxels found with label ID " + std::to_string(labelId)
         });
     }
 
-    VolumeResult result;
-    result.labelId = labelId;
-    result.voxelCount = voxelCount;
-
-    // Calculate volume
-    double voxelVolume = spacing[0] * spacing[1] * spacing[2];
-    result.volumeMm3 = static_cast<double>(voxelCount) * voxelVolume;
-    result.volumeCm3 = result.volumeMm3 / 1000.0;
-    result.volumeML = result.volumeCm3;  // 1 cm^3 = 1 mL
-
-    // Calculate bounding box
-    result.boundingBoxMm = impl_->calculateBoundingBox(labelMap, labelId, spacing);
+    VolumeResult result = Impl::buildVolumeResult(labelId, acc, spacing);
 
     // Calculate surface area if requested
     if (computeSurfaceArea) {
-        result.surfaceAreaMm2 = impl_->calculateSurfaceArea(labelMap, labelId, spacing);
+        result.surfaceAreaMm2 =
+            impl_->calculateSurfaceAreaFromBinaryImage(binaryImage);
 
         if (result.surfaceAreaMm2.has_value()) {
             result.sphericity = impl_->calculateSphericity(
@@ -445,16 +594,46 @@ VolumeCalculator::calculateAll(LabelMapType::Pointer labelMap,
         return results;
     }
 
-    auto labels = impl_->findAllLabels(labelMap);
+    const auto allStats = impl_->scanAllLabels(labelMap);
+
+    std::vector<uint8_t> labels;
+    for (int id = 1; id <= 255; ++id) {
+        if (allStats[static_cast<size_t>(id)].voxelCount > 0) {
+            labels.push_back(static_cast<uint8_t>(id));
+        }
+    }
+
     if (labels.empty()) {
         return results;  // No labels found, return empty vector
     }
 
     results.reserve(labels.size());
 
+    const bool validSpacing =
+        spacing[0] > 0 && spacing[1] > 0 && spacing[2] > 0;
+
     size_t processed = 0;
     for (uint8_t labelId : labels) {
-        results.push_back(calculate(labelMap, labelId, spacing, computeSurfaceArea));
+        if (!validSpacing) {
+            results.push_back(std::unexpected(VolumeError{
+                VolumeError::Code::InvalidSpacing,
+                "Spacing values must be positive"
+            }));
+        } else {
+            VolumeResult res = Impl::buildVolumeResult(
+                labelId, allStats[labelId], spacing);
+            if (computeSurfaceArea) {
+                auto binaryImage =
+                    impl_->createVtkBinaryImage(labelMap, labelId, spacing);
+                res.surfaceAreaMm2 =
+                    impl_->calculateSurfaceAreaFromBinaryImage(binaryImage);
+                if (res.surfaceAreaMm2.has_value()) {
+                    res.sphericity = impl_->calculateSphericity(
+                        res.volumeMm3, res.surfaceAreaMm2.value());
+                }
+            }
+            results.push_back(std::move(res));
+        }
 
         if (impl_->progressCallback) {
             impl_->progressCallback(
