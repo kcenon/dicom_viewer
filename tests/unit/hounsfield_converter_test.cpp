@@ -28,7 +28,9 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <cmath>
+#include <vector>
 
 #include "core/hounsfield_converter.hpp"
 
@@ -215,4 +217,80 @@ TEST_F(HounsfieldConverterTest, TissueRangesAreConsistent) {
     EXPECT_LT(hounsfield::CorticalBone.min, hounsfield::CorticalBone.max);
     EXPECT_EQ(hounsfield::CorticalBone.min, 300.0);
     EXPECT_EQ(hounsfield::CorticalBone.max, 3000.0);
+}
+
+TEST_F(HounsfieldConverterTest, ApplyToImageIdentityShortCircuitAndClampBehavior) {
+    using CTImageType = HounsfieldConverter::CTImageType;
+    auto createBufImage = [](int dim, short fillVal) {
+        auto img = CTImageType::New();
+        CTImageType::SizeType sz = {{
+            static_cast<CTImageType::SizeValueType>(dim),
+            static_cast<CTImageType::SizeValueType>(dim),
+            static_cast<CTImageType::SizeValueType>(dim)
+        }};
+        CTImageType::RegionType region;
+        region.SetSize(sz);
+        img->SetRegions(region);
+        img->Allocate();
+        img->FillBuffer(fillVal);
+        return img;
+    };
+
+    // Identity without clamp preserves out-of-range values
+    auto noClampImg = createBufImage(8, 5000);
+    noClampImg->GetBufferPointer()[0] = -2000;
+    HounsfieldConverter::applyToImage(noClampImg, 1.0, 0.0, false);
+    EXPECT_EQ(noClampImg->GetBufferPointer()[0], -2000);
+    EXPECT_EQ(noClampImg->GetBufferPointer()[1], 5000);
+
+    // Identity with clamp clamps out-of-range values to [MinHU, MaxHU]
+    auto clampImg = createBufImage(40, 5000);
+    clampImg->GetBufferPointer()[0] = -2000;
+    clampImg->GetBufferPointer()[1] = 120;
+    HounsfieldConverter::applyToImage(clampImg, 1.0, 0.0, true);
+    EXPECT_EQ(clampImg->GetBufferPointer()[0], static_cast<short>(hounsfield::MinHU));
+    EXPECT_EQ(clampImg->GetBufferPointer()[1], 120);
+    EXPECT_EQ(clampImg->GetBufferPointer()[2], static_cast<short>(hounsfield::MaxHU));
+}
+
+TEST_F(HounsfieldConverterTest, ApplyToImageParallelLutMatchesScalarReference) {
+    using CTImageType = HounsfieldConverter::CTImageType;
+    auto img = CTImageType::New();
+    CTImageType::SizeType sz = {{40, 40, 50}};  // 80,000 voxels (> 65536 parallel threshold)
+    CTImageType::RegionType region;
+    region.SetSize(sz);
+    img->SetRegions(region);
+    img->Allocate();
+
+    constexpr size_t total = 40u * 40u * 50u;
+    short* buf = img->GetBufferPointer();
+    std::vector<short> refClamped(total);
+    std::vector<short> refUnclamped(total);
+
+    constexpr double slope = 1.25;
+    constexpr double intercept = -1024.5;
+
+    for (size_t i = 0; i < total; ++i) {
+        short raw = static_cast<short>(static_cast<int>(i % 6000) - 2000);
+        buf[i] = raw;
+
+        double hu = HounsfieldConverter::convert(raw, slope, intercept);
+        refClamped[i] = static_cast<short>(
+            std::round(HounsfieldConverter::clampHU(hu)));
+        refUnclamped[i] = static_cast<short>(
+            std::round(std::clamp(hu, -32768.0, 32767.0)));
+    }
+
+    auto imgUnclamped = CTImageType::New();
+    imgUnclamped->SetRegions(region);
+    imgUnclamped->Allocate();
+    std::copy_n(buf, total, imgUnclamped->GetBufferPointer());
+
+    HounsfieldConverter::applyToImage(img, slope, intercept, true);
+    HounsfieldConverter::applyToImage(imgUnclamped, slope, intercept, false);
+
+    for (size_t i = 0; i < total; ++i) {
+        EXPECT_EQ(img->GetBufferPointer()[i], refClamped[i]) << "Clamped mismatch at " << i;
+        EXPECT_EQ(imgUnclamped->GetBufferPointer()[i], refUnclamped[i]) << "Unclamped mismatch at " << i;
+    }
 }

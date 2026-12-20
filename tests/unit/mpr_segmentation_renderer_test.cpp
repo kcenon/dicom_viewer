@@ -800,3 +800,30 @@ TEST_F(MPRSegmentationRendererTest, DestructionCleansUpActors) {
     EXPECT_EQ(renderers_[1]->GetViewProps()->GetNumberOfItems(), 0);
     EXPECT_EQ(renderers_[2]->GetViewProps()->GetNumberOfItems(), 0);
 }
+
+TEST_F(MPRSegmentationRendererTest, DirectSliceExtractionReusedAcrossScrollsAndResizedMap) {
+    renderer_.setRenderers(renderers_[0], renderers_[1], renderers_[2]);
+
+    auto mapA = createSingleVoxelLabelMap(8, 6, 4, 3, 2, 1, 7);
+    renderer_.setLabelMap(mapA);
+
+    for (int z = 0; z < 4; ++z) {
+        renderer_.setSliceIndex(MPRPlane::Axial, z);
+    }
+    for (int y = 0; y < 6; ++y) {
+        renderer_.setSliceIndex(MPRPlane::Coronal, y);
+    }
+    for (int x = 0; x < 8; ++x) {
+        renderer_.setSliceIndex(MPRPlane::Sagittal, x);
+    }
+
+    // Replace label map with different dimensions to verify extent reallocation
+    auto mapB = createUniformLabelMap(12, 10, 6, 3);
+    renderer_.setLabelMap(mapB);
+    renderer_.setSliceIndex(MPRPlane::Axial, 5);
+    renderer_.setSliceIndex(MPRPlane::Coronal, 9);
+    renderer_.setSliceIndex(MPRPlane::Sagittal, 11);
+    EXPECT_EQ(renderer_.getSliceIndex(MPRPlane::Axial), 5);
+    EXPECT_EQ(renderer_.getSliceIndex(MPRPlane::Coronal), 9);
+    EXPECT_EQ(renderer_.getSliceIndex(MPRPlane::Sagittal), 11);
+}

@@ -37,6 +37,8 @@
 #include <vtkUnsignedCharArray.h>
 #include <vtkPointData.h>
 
+#include <atomic>
+#include <cstring>
 #include <format>
 
 namespace dicom_viewer::services {
@@ -49,6 +51,67 @@ public:
     uint32_t width = 0;
     uint32_t height = 0;
     bool initialized = false;
+    mutable std::atomic<int> cachedSupportsOpenGL{-1};
+
+    bool captureInto(std::vector<uint8_t>& outBuffer) const
+    {
+        if (!initialized || !renderWindow || !windowToImage) {
+            outBuffer.clear();
+            return false;
+        }
+
+        int supported = cachedSupportsOpenGL.load(std::memory_order_acquire);
+        if (supported < 0) {
+            supported = renderWindow->SupportsOpenGL() ? 1 : 0;
+            cachedSupportsOpenGL.store(supported, std::memory_order_release);
+        }
+
+        if (supported == 0) {
+            LOG_WARNING("Off-screen render window does not support OpenGL");
+            outBuffer.clear();
+            return false;
+        }
+
+        renderWindow->Render();
+        windowToImage->Modified();
+        windowToImage->Update();
+
+        vtkImageData* image = windowToImage->GetOutput();
+        if (!image) {
+            LOG_WARNING("Off-screen capture produced null image");
+            outBuffer.clear();
+            return false;
+        }
+
+        int* dims = image->GetDimensions();
+        if (dims[0] <= 0 || dims[1] <= 0) {
+            outBuffer.clear();
+            return false;
+        }
+
+        const size_t totalBytes =
+            static_cast<size_t>(dims[0]) * static_cast<size_t>(dims[1]) * 4;
+
+        auto* scalars = image->GetPointData()->GetScalars();
+        if (!scalars) {
+            outBuffer.clear();
+            return false;
+        }
+
+        const size_t availableBytes =
+            static_cast<size_t>(scalars->GetNumberOfTuples()) *
+            static_cast<size_t>(scalars->GetNumberOfComponents()) *
+            static_cast<size_t>(scalars->GetDataTypeSize());
+        if (availableBytes < totalBytes) {
+            outBuffer.clear();
+            return false;
+        }
+
+        outBuffer.resize(totalBytes);
+        const auto* rawPtr = static_cast<const uint8_t*>(scalars->GetVoidPointer(0));
+        std::memcpy(outBuffer.data(), rawPtr, totalBytes);
+        return true;
+    }
 };
 
 OffscreenRenderContext::OffscreenRenderContext() : impl_(std::make_unique<Impl>()) {}
@@ -70,10 +133,13 @@ void OffscreenRenderContext::initialize(uint32_t width, uint32_t height)
     impl_->windowToImage->SetInput(impl_->renderWindow);
     impl_->windowToImage->SetInputBufferTypeToRGBA();
     impl_->windowToImage->ReadFrontBufferOff();
+    // captureInto() invokes Render() explicitly before windowToImage->Update()
+    impl_->windowToImage->ShouldRerenderOff();
 
     impl_->width = width;
     impl_->height = height;
     impl_->initialized = true;
+    impl_->cachedSupportsOpenGL.store(-1, std::memory_order_release);
 
     LOG_INFO(std::format("Off-screen render context initialized: {}x{}", width, height));
 }
@@ -119,43 +185,26 @@ bool OffscreenRenderContext::supportsOpenGL() const
     if (!impl_->initialized || !impl_->renderWindow) {
         return false;
     }
-    return impl_->renderWindow->SupportsOpenGL();
+    int supported = impl_->cachedSupportsOpenGL.load(std::memory_order_acquire);
+    if (supported < 0) {
+        supported = impl_->renderWindow->SupportsOpenGL() ? 1 : 0;
+        impl_->cachedSupportsOpenGL.store(supported, std::memory_order_release);
+    }
+    return supported != 0;
 }
 
 std::vector<uint8_t> OffscreenRenderContext::captureFrame()
 {
-    if (!impl_->initialized) {
+    std::vector<uint8_t> frame;
+    if (!impl_->captureInto(frame)) {
         return {};
     }
+    return frame;
+}
 
-    // Check OpenGL support before attempting to render.
-    // On headless macOS (no display), OpenGL context creation fails and
-    // calling Render() would crash. Return empty in that case.
-    if (!impl_->renderWindow->SupportsOpenGL()) {
-        LOG_WARNING("Off-screen render window does not support OpenGL");
-        return {};
-    }
-
-    impl_->renderWindow->Render();
-    impl_->windowToImage->Modified();
-    impl_->windowToImage->Update();
-
-    vtkImageData* image = impl_->windowToImage->GetOutput();
-    if (!image) {
-        LOG_WARNING("Off-screen capture produced null image");
-        return {};
-    }
-
-    int* dims = image->GetDimensions();
-    size_t totalBytes = static_cast<size_t>(dims[0]) * dims[1] * 4;
-
-    auto* scalars = image->GetPointData()->GetScalars();
-    if (!scalars) {
-        return {};
-    }
-
-    auto* rawPtr = static_cast<uint8_t*>(scalars->GetVoidPointer(0));
-    return {rawPtr, rawPtr + totalBytes};
+bool OffscreenRenderContext::captureFrame(std::vector<uint8_t>& outBuffer)
+{
+    return impl_->captureInto(outBuffer);
 }
 
 } // namespace dicom_viewer::services

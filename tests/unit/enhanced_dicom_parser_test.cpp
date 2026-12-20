@@ -1173,3 +1173,49 @@ TEST_F(EnhancedDicomParserPositiveTest, ParseThenReparse) {
     EXPECT_EQ(result1.value().sopClassUid,
               result2.value().sopClassUid);
 }
+
+TEST_F(EnhancedDicomParserPositiveTest, IsEnhancedDicomRejectsClassicCTFile) {
+    using namespace synthetic;
+    auto path = (tempDir_ / "classic_ct_only.dcm").string();
+
+    gdcm::Writer writer;
+    writer.SetFileName(path.c_str());
+    auto& file = writer.GetFile();
+    auto& ds = file.GetDataSet();
+
+    const std::string classicSop = "1.2.840.10008.5.1.4.1.1.2";
+    insertStringElement(ds, tags::SOPClassUID, classicSop);
+    gdcm::UIDGenerator uidGen;
+    const std::string instUid = uidGen.Generate();
+    insertStringElement(ds, tags::SOPInstanceUID, instUid);
+    insertUSElement(ds, tags::SamplesPerPixel, 1);
+    insertUSElement(ds, tags::Rows, 4);
+    insertUSElement(ds, tags::Columns, 4);
+    insertUSElement(ds, tags::BitsAllocated, 16);
+    insertUSElement(ds, tags::BitsStored, 16);
+    insertUSElement(ds, tags::HighBit, 15);
+    insertUSElement(ds, tags::PixelRepresentation, 1);
+    insertStringElement(ds, tags::PhotometricInterpretation, "MONOCHROME2");
+
+    std::vector<short> pixels(16, 42);
+    gdcm::DataElement pixelData(tags::PixelData);
+    pixelData.SetByteValue(reinterpret_cast<const char*>(pixels.data()),
+                           static_cast<uint32_t>(pixels.size() * sizeof(short)));
+    pixelData.SetVR(gdcm::VR::OW);
+    ds.Insert(pixelData);
+
+    auto& fmi = file.GetHeader();
+    fmi.Clear();
+    fmi.SetDataSetTransferSyntax(gdcm::TransferSyntax::ExplicitVRLittleEndian);
+    gdcm::DataElement msSop(tags::MediaStorageSOPClassUID);
+    msSop.SetByteValue(classicSop.c_str(), static_cast<uint32_t>(classicSop.size()));
+    msSop.SetVR(gdcm::VR::UI);
+    fmi.Insert(msSop);
+    gdcm::DataElement msInst(tags::MediaStorageSOPInstanceUID);
+    msInst.SetByteValue(instUid.c_str(), static_cast<uint32_t>(instUid.size()));
+    msInst.SetVR(gdcm::VR::UI);
+    fmi.Insert(msInst);
+    writer.Write();
+
+    EXPECT_FALSE(EnhancedDicomParser::isEnhancedDicom(path));
+}

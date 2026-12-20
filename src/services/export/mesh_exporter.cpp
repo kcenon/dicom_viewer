@@ -32,7 +32,7 @@
 
 #include <vtkImageData.h>
 #include <vtkPolyData.h>
-#include <vtkMarchingCubes.h>
+#include <vtkFlyingEdges3D.h>
 #include <vtkWindowedSincPolyDataFilter.h>
 #include <vtkDecimatePro.h>
 #include <vtkPolyDataNormals.h>
@@ -88,12 +88,18 @@ vtkSmartPointer<vtkPolyData> applyCoordinateTransform(
 }
 
 /**
- * @brief Extract surface from label map using Marching Cubes
+ * @brief Extract surface from label map using Flying Edges 3D
  */
 vtkSmartPointer<vtkPolyData> extractSurfaceFromLabel(
     vtkSmartPointer<vtkImageData> labelMap,
     uint8_t labelId)
 {
+    int dims[3] = {0, 0, 0};
+    labelMap->GetDimensions(dims);
+    if (dims[0] < 2 || dims[1] < 2 || dims[2] < 2) {
+        return vtkSmartPointer<vtkPolyData>::New();
+    }
+
     // Create binary mask for the specific label
     vtkNew<vtkImageThreshold> threshold;
     threshold->SetInputData(labelMap);
@@ -103,32 +109,40 @@ vtkSmartPointer<vtkPolyData> extractSurfaceFromLabel(
     threshold->SetOutputScalarTypeToUnsignedChar();
     threshold->Update();
 
-    // Extract surface using Marching Cubes
-    vtkNew<vtkMarchingCubes> marchingCubes;
-    marchingCubes->SetInputData(threshold->GetOutput());
-    marchingCubes->SetValue(0, 127.5);  // Mid-value threshold
-    marchingCubes->ComputeNormalsOn();
-    marchingCubes->ComputeGradientsOff();
-    marchingCubes->Update();
+    // Extract surface using parallel Flying Edges 3D
+    vtkNew<vtkFlyingEdges3D> flyingEdges;
+    flyingEdges->SetInputData(threshold->GetOutput());
+    flyingEdges->SetValue(0, 127.5);  // Mid-value threshold
+    flyingEdges->ComputeNormalsOn();
+    flyingEdges->ComputeGradientsOff();
+    flyingEdges->ComputeScalarsOff();
+    flyingEdges->Update();
 
-    return marchingCubes->GetOutput();
+    return flyingEdges->GetOutput();
 }
 
 /**
- * @brief Extract iso-surface from volume data
+ * @brief Extract iso-surface from volume data using Flying Edges 3D
  */
 vtkSmartPointer<vtkPolyData> extractIsoSurface(
     vtkSmartPointer<vtkImageData> volume,
     double isoValue)
 {
-    vtkNew<vtkMarchingCubes> marchingCubes;
-    marchingCubes->SetInputData(volume);
-    marchingCubes->SetValue(0, isoValue);
-    marchingCubes->ComputeNormalsOn();
-    marchingCubes->ComputeGradientsOff();
-    marchingCubes->Update();
+    int dims[3] = {0, 0, 0};
+    volume->GetDimensions(dims);
+    if (dims[0] < 2 || dims[1] < 2 || dims[2] < 2) {
+        return vtkSmartPointer<vtkPolyData>::New();
+    }
 
-    return marchingCubes->GetOutput();
+    vtkNew<vtkFlyingEdges3D> flyingEdges;
+    flyingEdges->SetInputData(volume);
+    flyingEdges->SetValue(0, isoValue);
+    flyingEdges->ComputeNormalsOn();
+    flyingEdges->ComputeGradientsOff();
+    flyingEdges->ComputeScalarsOff();
+    flyingEdges->Update();
+
+    return flyingEdges->GetOutput();
 }
 
 /**

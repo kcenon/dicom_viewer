@@ -31,7 +31,14 @@
 
 #include "services/render/websocket_frame_streamer.hpp"
 
+#ifndef ASIO_STANDALONE
+#define ASIO_STANDALONE
+#endif
+#include <asio.hpp>
+
+#include <atomic>
 #include <chrono>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -267,4 +274,69 @@ TEST_F(WebSocketFrameStreamerTest, OwnershipCheckerNullAllowsAll) {
 TEST_F(WebSocketFrameStreamerTest, SetAuditServiceAcceptsNull) {
     // Setting a null audit service should not crash
     EXPECT_NO_THROW(streamer.setAuditService(nullptr));
+}
+
+// =============================================================================
+// Concurrent pushFrame and connection close safety (#587)
+// =============================================================================
+
+TEST_F(WebSocketFrameStreamerTest, PushFrameToRealClientAndAbruptCloseNoDeadlock) {
+    WebSocketStreamConfig config;
+    config.port = 19891;
+    config.concurrency = 2;
+    ASSERT_TRUE(streamer.start(config));
+
+    asio::io_context ioc;
+    asio::ip::tcp::socket clientSock(ioc);
+    asio::ip::tcp::endpoint ep(asio::ip::make_address("127.0.0.1"), config.port);
+    clientSock.connect(ep);
+
+    const std::string upgradeReq =
+        "GET /render/ws-reentrant-sess HTTP/1.1\r\n"
+        "Host: 127.0.0.1:19891\r\n"
+        "Upgrade: websocket\r\n"
+        "Connection: Upgrade\r\n"
+        "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+        "Sec-WebSocket-Version: 13\r\n\r\n";
+    asio::write(clientSock, asio::buffer(upgradeReq));
+
+    std::string responseBuf(512, '\0');
+    size_t n = clientSock.read_some(asio::buffer(responseBuf));
+    ASSERT_GT(n, 0u);
+    ASSERT_NE(responseBuf.find("101"), std::string::npos);
+
+    // Wait briefly for Crow onopen to register the connection
+    for (int i = 0; i < 100 && !streamer.hasClients("ws-reentrant-sess"); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    ASSERT_TRUE(streamer.hasClients("ws-reentrant-sess"));
+    EXPECT_EQ(streamer.connectionCount(), 1u);
+
+    std::vector<uint8_t> payload(256, 0xAB);
+    EXPECT_EQ(streamer.pushFrame("ws-reentrant-sess", payload, 16, 16, 1), 1u);
+
+    // Concurrent pushFrame burst while client closes abruptly
+    std::atomic<bool> stopPushing{false};
+    std::thread pusher([&]() {
+        uint32_t seq = 2;
+        while (!stopPushing.load()) {
+            (void)streamer.pushFrame("ws-reentrant-sess", payload, 16, 16, seq++);
+            std::this_thread::yield();
+        }
+    });
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    asio::error_code ec;
+    clientSock.shutdown(asio::ip::tcp::socket::shutdown_both, ec);
+    clientSock.close(ec);
+
+    // Wait for onClose cleanup without deadlock
+    for (int i = 0; i < 100 && streamer.connectionCount() > 0; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    stopPushing.store(true);
+    pusher.join();
+
+    EXPECT_EQ(streamer.connectionCount(), 0u);
+    EXPECT_FALSE(streamer.hasClients("ws-reentrant-sess"));
 }

@@ -29,8 +29,23 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <filesystem>
+#include <stdexcept>
+#include <string>
+#include <vector>
 
+#include <gdcmDataElement.h>
+#include <gdcmDataSet.h>
+#include <gdcmFile.h>
+#include <gdcmFileMetaInformation.h>
+#include <gdcmTag.h>
+#include <gdcmTransferSyntax.h>
+#include <gdcmUIDGenerator.h>
+#include <gdcmVR.h>
+#include <gdcmWriter.h>
 #include <itkImage.h>
 #include <itkImageRegionIterator.h>
 #include <itkVectorImage.h>
@@ -291,4 +306,171 @@ TEST(VENCScalingTest, Unsigned10BitRange) {
     // max → +VENC
     v = VelocityFieldAssembler::applyVENCScaling(1023.0f, 150.0, 1023, false);
     EXPECT_FLOAT_EQ(v, 150.0f);
+}
+
+// =============================================================================
+// Parallel phase assembly and VENC scaling parity tests (#588)
+// =============================================================================
+namespace {
+
+void insertStrTag(gdcm::DataSet& ds, const gdcm::Tag& tag, const std::string& val) {
+    gdcm::DataElement de(tag);
+    de.SetByteValue(val.c_str(), static_cast<uint32_t>(val.size()));
+    ds.Insert(de);
+}
+
+void insertUsTag(gdcm::DataSet& ds, const gdcm::Tag& tag, uint16_t val) {
+    gdcm::DataElement de(tag);
+    de.SetByteValue(reinterpret_cast<const char*>(&val), sizeof(uint16_t));
+    de.SetVR(gdcm::VR::US);
+    ds.Insert(de);
+}
+
+std::vector<std::string> writeSyntheticFlowVolumeSlices(
+    const std::filesystem::path& dir,
+    const std::string& prefix,
+    int dimXY,
+    int numSlices,
+    short fillValue,
+    short extremeValue)
+{
+    std::vector<std::string> paths;
+    paths.reserve(static_cast<size_t>(numSlices));
+
+    gdcm::UIDGenerator uidGen;
+    const std::string studyUid = uidGen.Generate();
+    const std::string seriesUid = uidGen.Generate();
+    const std::string mrSopClass = "1.2.840.10008.5.1.4.1.1.4";
+
+    for (int z = 0; z < numSlices; ++z) {
+        auto filePath = (dir / (prefix + "_z" + std::to_string(z) + ".dcm")).string();
+
+        gdcm::Writer writer;
+        writer.SetFileName(filePath.c_str());
+        auto& file = writer.GetFile();
+        auto& ds = file.GetDataSet();
+
+        const std::string sopInstUid = uidGen.Generate();
+        insertStrTag(ds, gdcm::Tag{0x0008, 0x0016}, mrSopClass);
+        insertStrTag(ds, gdcm::Tag{0x0008, 0x0018}, sopInstUid);
+        insertStrTag(ds, gdcm::Tag{0x0008, 0x0060}, "MR");
+        insertStrTag(ds, gdcm::Tag{0x0020, 0x000d}, studyUid);
+        insertStrTag(ds, gdcm::Tag{0x0020, 0x000e}, seriesUid);
+        insertStrTag(ds, gdcm::Tag{0x0020, 0x0011}, "1");
+        insertStrTag(ds, gdcm::Tag{0x0020, 0x0013}, std::to_string(z + 1));
+        insertStrTag(ds, gdcm::Tag{0x0020, 0x0032}, "0.0\\0.0\\" + std::to_string(z * 2.0));
+        insertStrTag(ds, gdcm::Tag{0x0020, 0x0037}, "1.0\\0.0\\0.0\\0.0\\1.0\\0.0");
+
+        insertUsTag(ds, gdcm::Tag{0x0028, 0x0002}, 1);
+        insertStrTag(ds, gdcm::Tag{0x0028, 0x0004}, "MONOCHROME2");
+        insertUsTag(ds, gdcm::Tag{0x0028, 0x0010}, static_cast<uint16_t>(dimXY));
+        insertUsTag(ds, gdcm::Tag{0x0028, 0x0011}, static_cast<uint16_t>(dimXY));
+        insertStrTag(ds, gdcm::Tag{0x0028, 0x0030}, "1.0\\1.0");
+        insertUsTag(ds, gdcm::Tag{0x0028, 0x0100}, 16);
+        insertUsTag(ds, gdcm::Tag{0x0028, 0x0101}, 16);
+        insertUsTag(ds, gdcm::Tag{0x0028, 0x0102}, 15);
+        insertUsTag(ds, gdcm::Tag{0x0028, 0x0103}, 1);
+        insertStrTag(ds, gdcm::Tag{0x0028, 0x1052}, "0");
+        insertStrTag(ds, gdcm::Tag{0x0028, 0x1053}, "1");
+
+        std::vector<short> pixels(static_cast<size_t>(dimXY) * static_cast<size_t>(dimXY), fillValue);
+        if (z == 0 && !pixels.empty()) {
+            pixels[0] = extremeValue;
+        }
+        gdcm::DataElement pxDe(gdcm::Tag{0x7FE0, 0x0010});
+        pxDe.SetByteValue(
+            reinterpret_cast<const char*>(pixels.data()),
+            static_cast<uint32_t>(pixels.size() * sizeof(short)));
+        pxDe.SetVR(gdcm::VR::OW);
+        ds.Insert(pxDe);
+
+        auto& fmi = file.GetHeader();
+        fmi.Clear();
+        fmi.SetDataSetTransferSyntax(gdcm::TransferSyntax::ExplicitVRLittleEndian);
+        gdcm::DataElement msSop(gdcm::Tag{0x0002, 0x0002});
+        msSop.SetByteValue(mrSopClass.c_str(), static_cast<uint32_t>(mrSopClass.size()));
+        msSop.SetVR(gdcm::VR::UI);
+        fmi.Insert(msSop);
+        gdcm::DataElement msInst(gdcm::Tag{0x0002, 0x0003});
+        msInst.SetByteValue(sopInstUid.c_str(), static_cast<uint32_t>(sopInstUid.size()));
+        msInst.SetVR(gdcm::VR::UI);
+        fmi.Insert(msInst);
+
+        if (!writer.Write()) {
+            throw std::runtime_error("Failed to write synthetic DICOM slice: " + filePath);
+        }
+        paths.push_back(filePath);
+    }
+
+    return paths;
+}
+
+}  // namespace
+
+TEST(VelocityFieldAssemblerParallelTest, AssembleAllPhasesParityAndMonotonicProgress) {
+    auto tempDir = std::filesystem::temp_directory_path() / "vfa_parallel_test";
+    std::filesystem::remove_all(tempDir);
+    std::filesystem::create_directories(tempDir);
+
+    struct Cleanup {
+        std::filesystem::path dir;
+        ~Cleanup() { std::filesystem::remove_all(dir); }
+    } cleanup{tempDir};
+
+    constexpr int kPhases = 4;
+    constexpr int kDimXY = 16;
+    constexpr int kSlices = 2;
+
+    FlowSeriesInfo info;
+    info.phaseCount = kPhases;
+    info.temporalResolution = 40.0;
+    info.venc = {150.0, 120.0, 100.0};
+    info.isSignedPhase = true;
+    info.frameMatrix.resize(kPhases);
+
+    for (int p = 0; p < kPhases; ++p) {
+        const std::string pTag = "p" + std::to_string(p);
+        info.frameMatrix[p][VelocityComponent::Vx] = writeSyntheticFlowVolumeSlices(
+            tempDir, pTag + "_vx", kDimXY, kSlices, static_cast<short>(100 * (p + 1)), 2000);
+        info.frameMatrix[p][VelocityComponent::Vy] = writeSyntheticFlowVolumeSlices(
+            tempDir, pTag + "_vy", kDimXY, kSlices, static_cast<short>(-50 * (p + 1)), -1000);
+        info.frameMatrix[p][VelocityComponent::Vz] = writeSyntheticFlowVolumeSlices(
+            tempDir, pTag + "_vz", kDimXY, kSlices, static_cast<short>(25 * (p + 1)), 500);
+        info.frameMatrix[p][VelocityComponent::Magnitude] = writeSyntheticFlowVolumeSlices(
+            tempDir, pTag + "_mag", kDimXY, kSlices, static_cast<short>(300 + p), 500);
+    }
+
+    VelocityFieldAssembler assembler;
+    std::vector<double> progressValues;
+    assembler.setProgressCallback([&](double p) {
+        progressValues.push_back(p);
+    });
+
+    auto allRes = assembler.assembleAllPhases(info);
+    ASSERT_TRUE(allRes.has_value()) << allRes.error().toString();
+    const auto& phases = allRes.value();
+    ASSERT_EQ(phases.size(), static_cast<size_t>(kPhases));
+
+    ASSERT_GE(progressValues.size(), 2u);
+    EXPECT_DOUBLE_EQ(progressValues.front(), 0.0);
+    EXPECT_DOUBLE_EQ(progressValues.back(), 1.0);
+    for (size_t i = 1; i < progressValues.size(); ++i) {
+        EXPECT_GE(progressValues[i], progressValues[i - 1]);
+    }
+
+    for (int p = 0; p < kPhases; ++p) {
+        EXPECT_EQ(phases[p].phaseIndex, p);
+        ASSERT_NE(phases[p].velocityField, nullptr);
+        ASSERT_NE(phases[p].magnitudeImage, nullptr);
+
+        auto singleRes = assembler.assemblePhase(info, p);
+        ASSERT_TRUE(singleRes.has_value()) << singleRes.error().toString();
+
+        VectorImage3D::IndexType sampleIdx = {{4, 4, 1}};
+        const auto vecAll = phases[p].velocityField->GetPixel(sampleIdx);
+        const auto vecSingle = singleRes.value().velocityField->GetPixel(sampleIdx);
+        EXPECT_FLOAT_EQ(vecAll[0], vecSingle[0]);
+        EXPECT_FLOAT_EQ(vecAll[1], vecSingle[1]);
+        EXPECT_FLOAT_EQ(vecAll[2], vecSingle[2]);
+    }
 }

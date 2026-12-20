@@ -37,10 +37,12 @@
 
 #include <atomic>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <thread>
 #include <unordered_map>
+#include <vector>
 
 namespace dicom_viewer::services {
 
@@ -177,7 +179,7 @@ public:
 
                 // Check max connections
                 std::lock_guard lock(mutex_);
-                if (connectionSessions_.size() >= config_.maxConnections) {
+                if (connectionEntries_.size() >= config_.maxConnections) {
                     return false;
                 }
 
@@ -234,9 +236,25 @@ public:
         running_.store(false);
         port_.store(0);
 
-        std::lock_guard lock(mutex_);
-        sessions_.clear();
-        connectionSessions_.clear();
+        std::vector<std::shared_ptr<ConnectionEntry>> remaining;
+        {
+            std::lock_guard lock(mutex_);
+            remaining.reserve(connectionEntries_.size());
+            for (const auto& [conn, entry] : connectionEntries_) {
+                (void)conn;
+                remaining.push_back(entry);
+            }
+            sessions_.clear();
+            connectionEntries_.clear();
+        }
+
+        for (const auto& entry : remaining) {
+            entry->open.store(false, std::memory_order_release);
+            std::lock_guard<std::recursive_mutex> sendLock(entry->sendMutex);
+            entry->conn = nullptr;
+        }
+
+        app_.reset();
     }
 
     size_t pushFrame(const std::string& sessionId,
@@ -246,23 +264,31 @@ public:
                      uint8_t channelId,
                      uint8_t frameType)
     {
-        // Build v2 binary frame
+        std::vector<std::shared_ptr<ConnectionEntry>> targets;
+        {
+            std::lock_guard lock(mutex_);
+            auto it = sessions_.find(sessionId);
+            if (it == sessions_.end() || it->second.empty()) {
+                return 0;
+            }
+            targets.assign(it->second.begin(), it->second.end());
+        }
+
+        // Build v2 binary frame outside lock
         std::string binaryFrame = buildBinaryFrame(
             sessionId, frameData, width, height, frameSeq, channelId, frameType);
 
-        std::lock_guard lock(mutex_);
-        auto it = sessions_.find(sessionId);
-        if (it == sessions_.end()) {
-            return 0;
-        }
-
         size_t sent = 0;
-        // Copy the set to avoid issues if send triggers close
-        auto connections = it->second;
-        for (auto* conn : connections) {
+        for (const auto& entry : targets) {
+            std::lock_guard<std::recursive_mutex> sendLock(entry->sendMutex);
+            if (!entry->open.load(std::memory_order_acquire) || !entry->conn) {
+                continue;
+            }
             try {
-                conn->send_binary(binaryFrame);
-                ++sent;
+                entry->conn->send_binary(binaryFrame);
+                if (entry->open.load(std::memory_order_acquire)) {
+                    ++sent;
+                }
             } catch (...) {
                 // Connection may have been closed
             }
@@ -288,7 +314,7 @@ public:
     [[nodiscard]] size_t connectionCount() const
     {
         std::lock_guard lock(mutex_);
-        return connectionSessions_.size();
+        return connectionEntries_.size();
     }
 
     [[nodiscard]] bool hasClients(const std::string& sessionId) const
@@ -304,10 +330,14 @@ private:
     void onOpen(crow::websocket::connection& conn,
                 const std::string& sessionId)
     {
+        auto entry = std::make_shared<ConnectionEntry>();
+        entry->conn = &conn;
+        entry->sessionId = sessionId;
+
         {
             std::lock_guard lock(mutex_);
-            sessions_[sessionId].insert(&conn);
-            connectionSessions_[&conn] = sessionId;
+            sessions_[sessionId].insert(entry);
+            connectionEntries_[&conn] = std::move(entry);
         }
 
         // Audit successful session connection
@@ -332,9 +362,9 @@ private:
                 && message.size() > config_.maxMessageSizeBytes) {
                 AuditService* audit = auditService_.load();
                 if (audit) {
-                    auto it = connectionSessions_.find(&conn);
-                    std::string sid = (it != connectionSessions_.end())
-                                          ? it->second
+                    auto it = connectionEntries_.find(&conn);
+                    std::string sid = (it != connectionEntries_.end())
+                                          ? it->second->sessionId
                                           : "unknown";
                     audit->auditSecurityAlert(
                         "anonymous",
@@ -382,21 +412,29 @@ private:
                  const std::string& /*reason*/, uint16_t /*statusCode*/)
     {
         std::string sessionId;
+        std::shared_ptr<ConnectionEntry> entry;
         {
             std::lock_guard lock(mutex_);
 
-            auto it = connectionSessions_.find(&conn);
-            if (it != connectionSessions_.end()) {
-                sessionId = it->second;
+            auto it = connectionEntries_.find(&conn);
+            if (it != connectionEntries_.end()) {
+                entry = it->second;
+                sessionId = entry->sessionId;
                 auto sessIt = sessions_.find(sessionId);
                 if (sessIt != sessions_.end()) {
-                    sessIt->second.erase(&conn);
+                    sessIt->second.erase(entry);
                     if (sessIt->second.empty()) {
                         sessions_.erase(sessIt);
                     }
                 }
-                connectionSessions_.erase(it);
+                connectionEntries_.erase(it);
             }
+        }
+
+        if (entry) {
+            entry->open.store(false, std::memory_order_release);
+            std::lock_guard<std::recursive_mutex> sendLock(entry->sendMutex);
+            entry->conn = nullptr;
         }
 
         // Audit session disconnection
@@ -427,16 +465,27 @@ private:
 
         std::memcpy(ptr, &kVersion, 1);                     ptr += 1;
         std::memcpy(ptr, &sidLen, 4);                       ptr += 4;
-        std::memcpy(ptr, sessionId.data(), sidLen);         ptr += sidLen;
+        if (sidLen > 0) {
+            std::memcpy(ptr, sessionId.data(), sidLen);     ptr += sidLen;
+        }
         std::memcpy(ptr, &channelId, 1);                    ptr += 1;
         std::memcpy(ptr, &frameSeq, 4);                     ptr += 4;
         std::memcpy(ptr, &frameType, 1);                    ptr += 1;
         std::memcpy(ptr, &width, 4);                        ptr += 4;
         std::memcpy(ptr, &height, 4);                       ptr += 4;
-        std::memcpy(ptr, frameData.data(), frameData.size());
+        if (!frameData.empty()) {
+            std::memcpy(ptr, frameData.data(), frameData.size());
+        }
 
         return frame;
     }
+
+    struct ConnectionEntry {
+        crow::websocket::connection* conn = nullptr;
+        std::string sessionId;
+        std::recursive_mutex sendMutex;
+        std::atomic<bool> open{true};
+    };
 
     WebSocketStreamConfig config_;
     std::unique_ptr<crow::SimpleApp> app_;
@@ -447,13 +496,13 @@ private:
 
     mutable std::mutex mutex_;
 
-    // session_id -> set of active connections
+    // session_id -> set of active connection wrappers
     std::unordered_map<std::string,
-                       std::set<crow::websocket::connection*>> sessions_;
+                       std::set<std::shared_ptr<ConnectionEntry>>> sessions_;
 
-    // connection -> session_id (reverse map for cleanup)
+    // connection -> wrapper (reverse map for cleanup)
     std::unordered_map<crow::websocket::connection*,
-                       std::string> connectionSessions_;
+                       std::shared_ptr<ConnectionEntry>> connectionEntries_;
 
     InputEventCallback inputCallback_;
     OwnershipChecker ownershipChecker_;

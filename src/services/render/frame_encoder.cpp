@@ -32,7 +32,6 @@
 
 #include <vtkImageData.h>
 #include <vtkJPEGWriter.h>
-#include <vtkNew.h>
 #include <vtkPNGWriter.h>
 #include <vtkPointData.h>
 #include <vtkSmartPointer.h>
@@ -40,6 +39,11 @@
 
 #include <algorithm>
 #include <cstring>
+#include <mutex>
+
+#if defined(__ARM_NEON) || defined(__aarch64__)
+#include <arm_neon.h>
+#endif
 
 namespace dicom_viewer::services {
 
@@ -48,41 +52,110 @@ namespace dicom_viewer::services {
 // ---------------------------------------------------------------------------
 class FrameEncoder::Impl {
 public:
-    // Create a vtkImageData from raw RGBA buffer (4 components)
-    static vtkSmartPointer<vtkImageData> createImageRGBA(
-        const uint8_t* rgba, uint32_t width, uint32_t height)
+    std::mutex mutex;
+
+    vtkSmartPointer<vtkImageData> rgbImage;
+    vtkSmartPointer<vtkJPEGWriter> jpegWriter;
+    uint32_t rgbWidth = 0;
+    uint32_t rgbHeight = 0;
+
+    vtkSmartPointer<vtkImageData> rgbaImage;
+    vtkSmartPointer<vtkPNGWriter> pngWriter;
+    uint32_t rgbaWidth = 0;
+    uint32_t rgbaHeight = 0;
+
+    Impl()
     {
-        auto image = vtkSmartPointer<vtkImageData>::New();
-        image->SetDimensions(
-            static_cast<int>(width), static_cast<int>(height), 1);
-        image->AllocateScalars(VTK_UNSIGNED_CHAR, 4);
+        jpegWriter = vtkSmartPointer<vtkJPEGWriter>::New();
+        jpegWriter->WriteToMemoryOn();
 
-        auto* dst = static_cast<uint8_t*>(image->GetScalarPointer());
-        std::memcpy(dst, rgba,
-                     static_cast<size_t>(width) * height * 4);
-
-        return image;
+        pngWriter = vtkSmartPointer<vtkPNGWriter>::New();
+        pngWriter->WriteToMemoryOn();
     }
 
-    // Create a vtkImageData from raw RGBA buffer, converting to RGB (3 components)
-    static vtkSmartPointer<vtkImageData> createImageRGB(
-        const uint8_t* rgba, uint32_t width, uint32_t height)
+    static void convertRgbaToRgb(
+        const uint8_t* rgba,
+        uint8_t* dst,
+        size_t pixelCount)
     {
-        auto image = vtkSmartPointer<vtkImageData>::New();
-        image->SetDimensions(
-            static_cast<int>(width), static_cast<int>(height), 1);
-        image->AllocateScalars(VTK_UNSIGNED_CHAR, 3);
-
-        auto* dst = static_cast<uint8_t*>(image->GetScalarPointer());
-        const size_t pixelCount = static_cast<size_t>(width) * height;
-
-        for (size_t i = 0; i < pixelCount; ++i) {
+        size_t i = 0;
+#if defined(__ARM_NEON) || defined(__aarch64__)
+        for (; i + 16 <= pixelCount; i += 16) {
+            const uint8x16x4_t rgbaVec = vld4q_u8(rgba + i * 4);
+            uint8x16x3_t rgbVec;
+            rgbVec.val[0] = rgbaVec.val[0];
+            rgbVec.val[1] = rgbaVec.val[1];
+            rgbVec.val[2] = rgbaVec.val[2];
+            vst3q_u8(dst + i * 3, rgbVec);
+        }
+#else
+        for (; i + 4 <= pixelCount; i += 4) {
+            const size_t srcOff = i * 4;
+            const size_t dstOff = i * 3;
+            dst[dstOff + 0] = rgba[srcOff + 0];
+            dst[dstOff + 1] = rgba[srcOff + 1];
+            dst[dstOff + 2] = rgba[srcOff + 2];
+            dst[dstOff + 3] = rgba[srcOff + 4];
+            dst[dstOff + 4] = rgba[srcOff + 5];
+            dst[dstOff + 5] = rgba[srcOff + 6];
+            dst[dstOff + 6] = rgba[srcOff + 8];
+            dst[dstOff + 7] = rgba[srcOff + 9];
+            dst[dstOff + 8] = rgba[srcOff + 10];
+            dst[dstOff + 9] = rgba[srcOff + 12];
+            dst[dstOff + 10] = rgba[srcOff + 13];
+            dst[dstOff + 11] = rgba[srcOff + 14];
+        }
+#endif
+        for (; i < pixelCount; ++i) {
             dst[i * 3 + 0] = rgba[i * 4 + 0];
             dst[i * 3 + 1] = rgba[i * 4 + 1];
             dst[i * 3 + 2] = rgba[i * 4 + 2];
         }
+    }
 
-        return image;
+    // Reuse RGB image buffer when dimensions match across frames
+    void prepareImageRGB(const uint8_t* rgba, uint32_t width, uint32_t height)
+    {
+        if (!rgbImage || width != rgbWidth || height != rgbHeight) {
+            rgbImage = vtkSmartPointer<vtkImageData>::New();
+            rgbImage->SetDimensions(
+                static_cast<int>(width), static_cast<int>(height), 1);
+            rgbImage->AllocateScalars(VTK_UNSIGNED_CHAR, 3);
+            jpegWriter->SetInputData(rgbImage);
+            rgbWidth = width;
+            rgbHeight = height;
+        }
+
+        auto* dst = static_cast<uint8_t*>(rgbImage->GetScalarPointer());
+        const size_t pixelCount = static_cast<size_t>(width) * height;
+        convertRgbaToRgb(rgba, dst, pixelCount);
+
+        if (auto* scalars = rgbImage->GetPointData()->GetScalars()) {
+            scalars->Modified();
+        }
+        rgbImage->Modified();
+    }
+
+    // Reuse RGBA image buffer when dimensions match across frames
+    void prepareImageRGBA(const uint8_t* rgba, uint32_t width, uint32_t height)
+    {
+        if (!rgbaImage || width != rgbaWidth || height != rgbaHeight) {
+            rgbaImage = vtkSmartPointer<vtkImageData>::New();
+            rgbaImage->SetDimensions(
+                static_cast<int>(width), static_cast<int>(height), 1);
+            rgbaImage->AllocateScalars(VTK_UNSIGNED_CHAR, 4);
+            pngWriter->SetInputData(rgbaImage);
+            rgbaWidth = width;
+            rgbaHeight = height;
+        }
+
+        auto* dst = static_cast<uint8_t*>(rgbaImage->GetScalarPointer());
+        std::memcpy(dst, rgba, static_cast<size_t>(width) * height * 4);
+
+        if (auto* scalars = rgbaImage->GetPointData()->GetScalars()) {
+            scalars->Modified();
+        }
+        rgbaImage->Modified();
     }
 
     // Extract bytes from a VTK writer result array
@@ -92,11 +165,13 @@ public:
             return {};
         }
 
-        auto* ptr = static_cast<uint8_t*>(result->GetVoidPointer(0));
-        auto  len = static_cast<size_t>(
-            result->GetNumberOfTuples() * result->GetNumberOfComponents());
+        const auto* ptr = static_cast<const uint8_t*>(result->GetVoidPointer(0));
+        const auto len = static_cast<size_t>(result->GetNumberOfTuples()) *
+                         static_cast<size_t>(result->GetNumberOfComponents());
 
-        return {ptr, ptr + len};
+        std::vector<uint8_t> encoded(len);
+        std::memcpy(encoded.data(), ptr, len);
+        return encoded;
     }
 };
 
@@ -119,22 +194,18 @@ FrameEncoder& FrameEncoder::operator=(FrameEncoder&&) noexcept = default;
 std::vector<uint8_t> FrameEncoder::encodeJpeg(
     const uint8_t* rgba, uint32_t width, uint32_t height, int quality)
 {
-    if (!rgba || width == 0 || height == 0) {
+    if (!impl_ || !rgba || width == 0 || height == 0) {
         return {};
     }
 
     quality = std::clamp(quality, 1, 100);
 
-    // JPEG does not support alpha — convert RGBA to RGB
-    auto image = Impl::createImageRGB(rgba, width, height);
+    std::lock_guard lock(impl_->mutex);
+    impl_->prepareImageRGB(rgba, width, height);
+    impl_->jpegWriter->SetQuality(quality);
+    impl_->jpegWriter->Write();
 
-    vtkNew<vtkJPEGWriter> writer;
-    writer->WriteToMemoryOn();
-    writer->SetInputData(image);
-    writer->SetQuality(quality);
-    writer->Write();
-
-    return Impl::extractResult(writer->GetResult());
+    return Impl::extractResult(impl_->jpegWriter->GetResult());
 }
 
 // ---------------------------------------------------------------------------
@@ -143,19 +214,15 @@ std::vector<uint8_t> FrameEncoder::encodeJpeg(
 std::vector<uint8_t> FrameEncoder::encodePng(
     const uint8_t* rgba, uint32_t width, uint32_t height)
 {
-    if (!rgba || width == 0 || height == 0) {
+    if (!impl_ || !rgba || width == 0 || height == 0) {
         return {};
     }
 
-    // PNG supports RGBA natively
-    auto image = Impl::createImageRGBA(rgba, width, height);
+    std::lock_guard lock(impl_->mutex);
+    impl_->prepareImageRGBA(rgba, width, height);
+    impl_->pngWriter->Write();
 
-    vtkNew<vtkPNGWriter> writer;
-    writer->WriteToMemoryOn();
-    writer->SetInputData(image);
-    writer->Write();
-
-    return Impl::extractResult(writer->GetResult());
+    return Impl::extractResult(impl_->pngWriter->GetResult());
 }
 
 // ---------------------------------------------------------------------------

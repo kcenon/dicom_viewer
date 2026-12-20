@@ -489,3 +489,22 @@ TEST_F(FrameEncoderTest, SerializeDeltaFullFrame) {
     EXPECT_TRUE(deserialized.fullFrame);
     EXPECT_EQ(deserialized.tiles.size(), 1u);
 }
+
+TEST_F(FrameEncoderTest, ReusableEncoderHandlesRepeatedAndVaryingDimensions) {
+    // Exercise non-multiple-of-16 widths (NEON tail loop) and dynamic dimension changes
+    for (auto [w, h] : std::vector<std::pair<uint32_t, uint32_t>>{
+             {64, 48}, {64, 48}, {17, 13}, {17, 13}, {128, 96}, {3, 5}, {64, 48}}) {
+        auto rgba = createTestRGBA(w, h);
+        auto jpeg = encoder.encodeJpeg(rgba.data(), w, h, 80);
+        ASSERT_GE(jpeg.size(), 4u) << "w=" << w << " h=" << h;
+        EXPECT_EQ(jpeg[0], 0xFF);
+        EXPECT_EQ(jpeg[1], 0xD8);
+        EXPECT_EQ(jpeg[jpeg.size() - 2], 0xFF);
+        EXPECT_EQ(jpeg[jpeg.size() - 1], 0xD9);
+
+        auto png = encoder.encodePng(rgba.data(), w, h);
+        ASSERT_GE(png.size(), 8u) << "w=" << w << " h=" << h;
+        EXPECT_EQ(png[0], 0x89);
+        EXPECT_EQ(png[1], 0x50);
+    }
+}
