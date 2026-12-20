@@ -279,6 +279,14 @@ public:
     [[nodiscard]] std::vector<uint8_t> captureFrame(MPRPlane plane);
 
     /**
+     * @brief Capture the current frame for a specific plane into a reusable buffer
+     * @param plane MPR plane to capture
+     * @param outBuffer Output buffer reused across frames
+     * @return True if frame was captured
+     */
+    bool captureFrame(MPRPlane plane, std::vector<uint8_t>& outBuffer);
+
+    /**
      * @brief Resize all off-screen render targets
      * @param width New width in pixels
      * @param height New height in pixels

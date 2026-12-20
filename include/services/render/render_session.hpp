@@ -106,11 +106,26 @@ public:
     [[nodiscard]] std::vector<uint8_t> captureVolumeFrame();
 
     /**
+     * @brief Capture a volume rendering frame into a reusable buffer (thread-safe)
+     * @param outBuffer Output buffer reused across frames
+     * @return True if frame was captured
+     */
+    bool captureVolumeFrame(std::vector<uint8_t>& outBuffer);
+
+    /**
      * @brief Capture an MPR frame for a specific plane (thread-safe)
      * @param plane MPR plane to capture
      * @return RGBA pixel data (width * height * 4 bytes)
      */
     [[nodiscard]] std::vector<uint8_t> captureMPRFrame(MPRPlane plane);
+
+    /**
+     * @brief Capture an MPR frame for a specific plane into a reusable buffer (thread-safe)
+     * @param plane MPR plane to capture
+     * @param outBuffer Output buffer reused across frames
+     * @return True if frame was captured
+     */
+    bool captureMPRFrame(MPRPlane plane, std::vector<uint8_t>& outBuffer);
 
     /**
      * @brief Resize all off-screen render targets

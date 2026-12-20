@@ -31,6 +31,10 @@
 
 #include "services/render/offscreen_render_context.hpp"
 
+#include <cstdint>
+#include <thread>
+#include <vector>
+
 #include <vtkRenderWindow.h>
 #include <vtkRenderer.h>
 
@@ -172,4 +176,35 @@ TEST_F(OffscreenRenderContextTest, MoveAssignment) {
     auto [width, height] = other.getSize();
     EXPECT_EQ(width, 800u);
     EXPECT_EQ(height, 600u);
+}
+
+TEST_F(OffscreenRenderContextTest, BackgroundThreadOpenGLCheckAndCaptureDoesNotCrash) {
+    context->initialize(64, 48);
+
+    // Off-main-thread checks must never terminate via NSWindow main-thread assertion
+    bool bgSupported = false;
+    bool bgCaptured = false;
+    std::vector<uint8_t> reusableBuf;
+    std::thread worker([&]() {
+        bgSupported = context->supportsOpenGL();
+        bgCaptured = context->captureFrame(reusableBuf);
+    });
+    worker.join();
+
+    if (bgCaptured) {
+        EXPECT_TRUE(bgSupported);
+        EXPECT_EQ(reusableBuf.size(), 64u * 48u * 4u);
+    } else {
+        EXPECT_TRUE(reusableBuf.empty());
+    }
+
+    // Offscreen context initialized on a background thread must also stay safe
+    std::thread initWorker([]() {
+        OffscreenRenderContext bgContext;
+        bgContext.initialize(32, 32);
+        std::vector<uint8_t> buf;
+        (void)bgContext.supportsOpenGL();
+        (void)bgContext.captureFrame(buf);
+    });
+    initWorker.join();
 }

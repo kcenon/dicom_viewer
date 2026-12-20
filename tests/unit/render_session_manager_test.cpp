@@ -526,3 +526,50 @@ TEST_F(RenderSessionManagerTest, NotifyInteractionOnMissingSessionIsNoop) {
     mgr.notifyInteractionStart("nonexistent");
     mgr.notifyInteractionEnd("nonexistent");
 }
+
+// =============================================================================
+// Reentrant callback and concurrent render loop safety (#587)
+// =============================================================================
+
+TEST_F(RenderSessionManagerTest, ReentrantManagerAccessDuringRenderTickDoesNotDeadlock) {
+    auto cfg = defaultConfig();
+    cfg.targetFps = 60;
+    cfg.maxSessions = 0;
+    RenderSessionManager mgr(cfg);
+
+    std::atomic<int> tickObserved{0};
+    mgr.setFrameReadyCallback(
+        [&](const std::string& sessionId, const std::vector<uint8_t>&,
+            uint32_t, uint32_t) {
+            // Reenter RenderSessionManager from inside frame callback
+            (void)mgr.hasSession(sessionId);
+            (void)mgr.activeSessionCount();
+            mgr.touchSession(sessionId);
+            if (sessionId == "s1") {
+                mgr.destroySession("s1");
+            }
+            tickObserved.fetch_add(1);
+        });
+
+    ASSERT_TRUE(mgr.createSession("s1"));
+    ASSERT_TRUE(mgr.createSession("s2"));
+    mgr.notifyInteractionStart("s1");
+    mgr.notifyInteractionStart("s2");
+
+    mgr.startRenderLoop();
+
+    // Even in headless mode without OpenGL (where captureVolumeFrame returns empty),
+    // exercise concurrent create/touch/destroy while render thread ticks
+    for (int i = 0; i < 20; ++i) {
+        std::string tmpId = "dyn-" + std::to_string(i);
+        mgr.createSession(tmpId);
+        mgr.notifyInteractionStart(tmpId);
+        mgr.touchSession(tmpId);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        mgr.destroySession(tmpId);
+    }
+
+    mgr.stopRenderLoop();
+    EXPECT_FALSE(mgr.isRenderLoopRunning());
+    (void)tickObserved.load();
+}

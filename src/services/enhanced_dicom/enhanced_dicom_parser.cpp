@@ -36,6 +36,7 @@
 #include <algorithm>
 #include <cstring>
 #include <format>
+#include <set>
 #include <sstream>
 
 #include <gdcmAttribute.h>
@@ -153,9 +154,15 @@ void EnhancedDicomParser::setProgressCallback(ProgressCallback callback) {
 }
 
 bool EnhancedDicomParser::isEnhancedDicom(const std::string& filePath) {
+    if (filePath.empty()) {
+        return false;
+    }
+
+    static const std::set<gdcm::Tag> kSopClassTags = {kSOPClassUID};
+
     gdcm::Reader reader;
     reader.SetFileName(filePath.c_str());
-    if (!reader.Read()) {
+    if (!reader.ReadSelectedTags(kSopClassTags, true)) {
         return false;
     }
 
