@@ -41,6 +41,10 @@
 #include <cstring>
 #include <format>
 
+#ifdef __APPLE__
+#include <pthread.h>
+#endif
+
 namespace dicom_viewer::services {
 
 class OffscreenRenderContext::Impl {
@@ -53,6 +57,42 @@ public:
     bool initialized = false;
     mutable std::atomic<int> cachedSupportsOpenGL{-1};
 
+    int probeOpenGLOnCurrentThread() const
+    {
+        if (!renderWindow) {
+            return 0;
+        }
+        try {
+            return renderWindow->SupportsOpenGL() ? 1 : 0;
+        } catch (...) {
+            LOG_WARNING("OpenGL support check threw an exception");
+            return 0;
+        }
+    }
+
+    int resolveOpenGLSupport() const
+    {
+        if (!initialized || !renderWindow) {
+            return 0;
+        }
+
+        int supported = cachedSupportsOpenGL.load(std::memory_order_acquire);
+        if (supported >= 0) {
+            return supported;
+        }
+
+#ifdef __APPLE__
+        if (pthread_main_np() == 0) {
+            LOG_WARNING("Cannot probe OpenGL support off the main thread on macOS");
+            return 0;
+        }
+#endif
+
+        supported = probeOpenGLOnCurrentThread();
+        cachedSupportsOpenGL.store(supported, std::memory_order_release);
+        return supported;
+    }
+
     bool captureInto(std::vector<uint8_t>& outBuffer) const
     {
         if (!initialized || !renderWindow || !windowToImage) {
@@ -60,21 +100,21 @@ public:
             return false;
         }
 
-        int supported = cachedSupportsOpenGL.load(std::memory_order_acquire);
-        if (supported < 0) {
-            supported = renderWindow->SupportsOpenGL() ? 1 : 0;
-            cachedSupportsOpenGL.store(supported, std::memory_order_release);
-        }
-
-        if (supported == 0) {
+        if (resolveOpenGLSupport() == 0) {
             LOG_WARNING("Off-screen render window does not support OpenGL");
             outBuffer.clear();
             return false;
         }
 
-        renderWindow->Render();
-        windowToImage->Modified();
-        windowToImage->Update();
+        try {
+            renderWindow->Render();
+            windowToImage->Modified();
+            windowToImage->Update();
+        } catch (...) {
+            LOG_WARNING("Off-screen render threw an exception");
+            outBuffer.clear();
+            return false;
+        }
 
         vtkImageData* image = windowToImage->GetOutput();
         if (!image) {
@@ -139,7 +179,18 @@ void OffscreenRenderContext::initialize(uint32_t width, uint32_t height)
     impl_->width = width;
     impl_->height = height;
     impl_->initialized = true;
+
+#ifdef __APPLE__
+    if (pthread_main_np() != 0) {
+        impl_->cachedSupportsOpenGL.store(
+            impl_->probeOpenGLOnCurrentThread(), std::memory_order_release);
+    } else {
+        LOG_WARNING("Off-screen render context initialized off main thread on macOS; disabling OpenGL capture");
+        impl_->cachedSupportsOpenGL.store(0, std::memory_order_release);
+    }
+#else
     impl_->cachedSupportsOpenGL.store(-1, std::memory_order_release);
+#endif
 
     LOG_INFO(std::format("Off-screen render context initialized: {}x{}", width, height));
 }
@@ -182,15 +233,7 @@ std::pair<uint32_t, uint32_t> OffscreenRenderContext::getSize() const
 
 bool OffscreenRenderContext::supportsOpenGL() const
 {
-    if (!impl_->initialized || !impl_->renderWindow) {
-        return false;
-    }
-    int supported = impl_->cachedSupportsOpenGL.load(std::memory_order_acquire);
-    if (supported < 0) {
-        supported = impl_->renderWindow->SupportsOpenGL() ? 1 : 0;
-        impl_->cachedSupportsOpenGL.store(supported, std::memory_order_release);
-    }
-    return supported != 0;
+    return impl_->resolveOpenGLSupport() != 0;
 }
 
 std::vector<uint8_t> OffscreenRenderContext::captureFrame()
