@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1151.6 486" width="1151.6" height="486" role="img" aria-label="SDS-SEQ-006: Flow Visualization &amp; Phase Streaming Sequence">
+  <title>SDS-SEQ-006: Flow Visualization &amp; Phase Streaming Sequence</title>
+  <defs>
+    <filter id="shadow" x="-4%" y="-4%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.07"/>
+    </filter>
+    <marker id="arrow-indigo" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4f46e5"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#0d9488"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d97706"/>
+    </marker>
+    <marker id="arrow-emerald" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#059669"/>
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9333ea"/>
+    </marker>
+    <marker id="arrow-rose" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#e11d48"/>
+    </marker>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect width="1151.6" height="486" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="24" y="34" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">SDS-SEQ-006: Flow Visualization &amp; Phase Streaming Sequence</text>
+  <text x="24" y="54" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#64748b">TemporalNavigator phase selection -&gt; FlowVisualizer (RK45) -&gt; StreamlineOverlay -&gt; WS v2</text>
+  <g class="dg-pill">
+    <rect x="1039.9" y="20" width="87.7" height="20" rx="10" fill="#ffffff" stroke="#10b981" stroke-width="1"/>
+    <text x="1083.7" y="33.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="600" fill="#065f46" text-anchor="middle">SDS-SEQ-006</text>
+  </g>
+  <line x1="24" y1="66" x2="1127.6" y2="66" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="98" y1="126" x2="98" y2="420" stroke="#6366f1" stroke-width="1.6" stroke-dasharray="6,4" opacity="0.55"/>
+  <g class="dg-card">
+    <rect x="28" y="84" width="140" height="40" rx="20" fill="#eef2ff" stroke="#6366f1" stroke-width="1.8" filter="url(#shadow)"/>
+    <text x="98" y="108.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#3730a3" text-anchor="middle">FlowToolPanel</text>
+  </g>
+  <line x1="303.2" y1="126" x2="303.2" y2="420" stroke="#3b82f6" stroke-width="1.6" stroke-dasharray="6,4" opacity="0.55"/>
+  <g class="dg-card">
+    <rect x="233.2" y="84" width="140" height="40" rx="20" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.8" filter="url(#shadow)"/>
+    <text x="303.2" y="108.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1e40af" text-anchor="middle">Crow flow_routes</text>
+  </g>
+  <line x1="558.8" y1="126" x2="558.8" y2="420" stroke="#a855f7" stroke-width="1.6" stroke-dasharray="6,4" opacity="0.55"/>
+  <g class="dg-card">
+    <rect x="486.6" y="84" width="144.3" height="40" rx="20" fill="#faf5ff" stroke="#a855f7" stroke-width="1.8" filter="url(#shadow)"/>
+    <text x="558.8" y="108.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#6b21a8" text-anchor="middle">TemporalNavigator</text>
+  </g>
+  <line x1="811.2" y1="126" x2="811.2" y2="420" stroke="#14b8a6" stroke-width="1.6" stroke-dasharray="6,4" opacity="0.55"/>
+  <g class="dg-card">
+    <rect x="741.2" y="84" width="140" height="40" rx="20" fill="#f0fdfa" stroke="#14b8a6" stroke-width="1.8" filter="url(#shadow)"/>
+    <text x="811.2" y="108.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#115e59" text-anchor="middle">FlowVisualizer</text>
+  </g>
+  <line x1="1052.4" y1="126" x2="1052.4" y2="420" stroke="#10b981" stroke-width="1.6" stroke-dasharray="6,4" opacity="0.55"/>
+  <g class="dg-card">
+    <rect x="981.2" y="84" width="142.4" height="40" rx="20" fill="#ecfdf5" stroke="#10b981" stroke-width="1.8" filter="url(#shadow)"/>
+    <text x="1052.4" y="108.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#065f46" text-anchor="middle">RenderSession/WS</text>
+  </g>
+  <path d="M 98 160 L 301.2 160" fill="none" stroke="#4f46e5" stroke-width="1.6" marker-end="url(#arrow-indigo)"/>
+  <g class="dg-edge-label">
+    <rect x="108" y="136" width="185.2" height="18" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#cbd5e1" stroke-width="0.9"/>
+    <text x="200.6" y="148.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="600" fill="#4f46e5" text-anchor="middle">POST .../flow/phase {phaseIndex}</text>
+  </g>
+  <path d="M 303.2 214 L 556.8 214" fill="none" stroke="#9333ea" stroke-width="1.6" marker-end="url(#arrow-purple)"/>
+  <g class="dg-edge-label">
+    <rect x="313.2" y="190" width="235.6" height="18" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#cbd5e1" stroke-width="0.9"/>
+    <text x="431" y="202.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="600" fill="#9333ea" text-anchor="middle">setPhase(idx) + prefetchAdjacentPhases()</text>
+  </g>
+  <path d="M 558.8 268 L 809.2 268" fill="none" stroke="#0d9488" stroke-width="1.6" marker-end="url(#arrow-teal)"/>
+  <g class="dg-edge-label">
+    <rect x="568.8" y="244" width="232.4" height="18" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#cbd5e1" stroke-width="0.9"/>
+    <text x="685" y="256.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="600" fill="#0d9488" text-anchor="middle">VelocityPhase -&gt; renderStreamlines(RK45)</text>
+  </g>
+  <path d="M 811.2 322 L 1050.4 322" fill="none" stroke="#059669" stroke-width="1.6" marker-end="url(#arrow-emerald)"/>
+  <g class="dg-edge-label">
+    <rect x="821.2" y="298" width="221.2" height="18" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#cbd5e1" stroke-width="0.9"/>
+    <text x="931.8" y="310.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="600" fill="#059669" text-anchor="middle">StreamlineOverlayRenderer update actor</text>
+  </g>
+  <path d="M 1052.4 376 L 100 376" fill="none" stroke="#059669" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#arrow-emerald)"/>
+  <g class="dg-edge-label">
+    <rect x="463" y="352" width="224.4" height="18" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#cbd5e1" stroke-width="0.9"/>
+    <text x="575.2" y="364.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="600" fill="#059669" text-anchor="middle">Offscreen capture -&gt; WS v2 binary frame</text>
+  </g>
+  <g class="dg-legend">
+    <rect x="24" y="438" width="1103.6" height="32" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+    <line x1="40" y1="454" x2="66" y2="454" stroke="#9333ea" stroke-width="1.8" marker-end="url(#arrow-purple)"/>
+    <text x="74" y="457.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" fill="#475569">Phase cache lookup and VTK streamline update</text>
+    <line x1="345.0" y1="454" x2="371.0" y2="454" stroke="#059669" stroke-width="1.8" stroke-dasharray="5,3" marker-end="url(#arrow-emerald)"/>
+    <text x="379.0" y="457.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" fill="#475569">Streamed frame delivered to browser viewport</text>
+  </g>
+</svg>

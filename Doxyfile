@@ -2,11 +2,13 @@
 
 PROJECT_NAME           = "dicom_viewer"
 PROJECT_NUMBER         = "0.3.0"
-PROJECT_BRIEF          = "DICOM medical image viewer application"
-OUTPUT_DIRECTORY       = documents
-INPUT                  = src/ include/
-FILE_PATTERNS          = *.h *.hpp *.cpp
+PROJECT_BRIEF          = "Headless C++23 DICOM Rendering Server and React Web Viewer"
+OUTPUT_DIRECTORY       = docs/api
+INPUT                  = include/ src/ server/ docs/ README.md
+FILE_PATTERNS          = *.h *.hpp *.cpp *.md
 RECURSIVE              = YES
+EXCLUDE                = build/ docs/archive/
+EXCLUDE_PATTERNS       = */build/* */tests/* */.git/*
 EXTRACT_ALL            = YES
 GENERATE_HTML          = YES
 GENERATE_LATEX         = NO
@@ -18,5 +20,8 @@ BUILTIN_STL_SUPPORT    = YES
 GENERATE_TREEVIEW      = YES
 SEARCHENGINE           = YES
 SOURCE_BROWSER         = YES
-PREDEFINED             = BUILD_WITH_DICOM_VIEWER
-EXCLUDE_PATTERNS       = */build/* */test/* */.git/*
+PREDEFINED             = DICOM_VIEWER_USE_PACS_SYSTEM \
+                         DICOM_VIEWER_HAS_LDAP \
+                         DICOM_VIEWER_HAS_CURL \
+                         DICOM_VIEWER_HAS_HIREDIS \
+                         DICOM_VIEWER_HAS_LIBPQ

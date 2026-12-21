@@ -1,3 +1,13 @@
+---
+doc_id: "DCV-INTR-001"
+doc_title: "Ecosystem Integration"
+doc_version: "0.3.0"
+doc_date: "2026-12-21"
+doc_status: "Released"
+project: "dicom_viewer"
+category: "INTR"
+---
+
 # Ecosystem Integration
 
 ## Position in kcenon Ecosystem

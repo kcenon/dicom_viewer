@@ -1,9 +1,11 @@
 ---
-doc_id: DV-CHK-RECORD
-doc_version: 0.1.0
-doc_date: 2026-10-03
-doc_status: Template
-product: dicom_viewer
+doc_id: "DCV-QUAL-005"
+doc_title: "SaMD Checklist Review Record Template"
+doc_version: "0.3.0"
+doc_date: "2026-10-03"
+doc_status: "Draft"
+project: "dicom_viewer"
+category: "QUAL"
 ---
 
 # SaMD checklist review record template

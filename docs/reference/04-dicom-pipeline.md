@@ -1,3 +1,13 @@
+---
+doc_id: "DCV-GUID-011"
+doc_title: "DICOM Medical Image Processing Pipeline"
+doc_version: "0.3.0"
+doc_date: "2026-12-21"
+doc_status: "Released"
+project: "dicom_viewer"
+category: "GUID"
+---
+
 # DICOM Medical Image Processing Pipeline
 
 > **Last Updated**: 2025-12-31
@@ -582,24 +592,26 @@ auto boundingBox = labelObject->GetBoundingBox();
 
 ## 7. Post-processing and Surface Extraction
 
-### 7.1 Marching Cubes (VTK)
+### 7.1 Isosurface Extraction with `vtkFlyingEdges3D` (VTK)
 
 ```cpp
+#include <vtkFlyingEdges3D.h>
+
 // ITK mask → VTK PolyData
 auto connector = ITKToVTKType::New();
 connector->SetInput(binaryMask);
 connector->Update();
 
-// Marching Cubes
-auto marchingCubes = vtkSmartPointer<vtkMarchingCubes>::New();
-marchingCubes->SetInputData(connector->GetOutput());
-marchingCubes->SetValue(0, 0.5);  // Isosurface of binary mask
-marchingCubes->ComputeNormalsOn();
-marchingCubes->Update();
+// Flying Edges 3D (parallel structured-grid isosurface extraction)
+auto flyingEdges = vtkSmartPointer<vtkFlyingEdges3D>::New();
+flyingEdges->SetInputData(connector->GetOutput());
+flyingEdges->SetValue(0, 0.5);  // Isosurface of binary mask
+flyingEdges->ComputeNormalsOn();
+flyingEdges->Update();
 
 // Smoothing
 auto smoother = vtkSmartPointer<vtkWindowedSincPolyDataFilter>::New();
-smoother->SetInputConnection(marchingCubes->GetOutputPort());
+smoother->SetInputConnection(flyingEdges->GetOutputPort());
 smoother->SetNumberOfIterations(15);
 smoother->SetPassBand(0.1);
 smoother->Update();

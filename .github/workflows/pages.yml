@@ -16,8 +16,7 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - 'docs/Gemfile'
-      - 'docs/_config.yml'
+      - 'docs/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 

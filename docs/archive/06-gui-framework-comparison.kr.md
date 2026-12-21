@@ -1,4 +1,15 @@
+---
+doc_title: "C++ GUI 프레임워크 비교 분석 (보관됨)"
+doc_version: "0.3.0"
+doc_date: "2026-12-21"
+doc_status: "Deprecated"
+project: "dicom_viewer"
+category: "GUID"
+---
+
 # 의료 영상용 C++ GUI 프레임워크 비교
+
+> **Deprecated / Archived (PR #542):** `dicom_viewer`는 Qt6 데스크톱 UI(`include/ui/`, `src/ui/`)를 제거하고 헤드리스 C++23 렌더링 서버(`server/`, Crow REST + WebSocket v2)와 React 18 웹 클라이언트(`client/`) 구조로 전환되었습니다. 이 문서는 과거 참고용으로 `docs/archive/`에 보관됩니다. 현행 문서는 [ARCHITECTURE.kr.md](../ARCHITECTURE.kr.md), [SDS.kr.md](../SDS.kr.md) 및 [07-remote-visualization.kr.md](../reference/07-remote-visualization.kr.md)를 참조하세요.
 
 > **아키텍처 변경 안내 (PR #542):** `dicom_viewer`는 초기 기획된 Qt6 데스크톱 UI에서 **헤드리스 C++ 렌더링 서버**(`server/`, Crow REST + WebSocket)와 **React 18 / TypeScript / Vite 웹 클라이언트**(`client/`) 구조로 전환되었습니다. Qt6는 더 이상 빌드 의존성이 아니며, 아래 문서의 Qt6 서술은 과거 참고 자료로 보존됩니다. 현행 구조는 [docs/ARCHITECTURE.kr.md](../ARCHITECTURE.kr.md)를 참조하세요.
 

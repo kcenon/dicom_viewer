@@ -1,8 +1,18 @@
+---
+doc_id: "DCV-GUID-003"
+doc_title: "DICOM Viewer Reference Documentation Index"
+doc_version: "0.3.0"
+doc_date: "2026-12-21"
+doc_status: "Released"
+project: "dicom_viewer"
+category: "GUID"
+---
+
 # DICOM Viewer Reference Documentation
 
 > **Version**: 0.3.0
-> **Last Updated**: 2026-12-14
-> **Technology Stack**: ITK, VTK, pacs_system, Crow (REST/WS), React 18 / TypeScript
+> **Last Updated**: 2026-12-21
+> **Technology Stack**: ITK 5.4+, VTK 9.3+, pacs_system, Crow v1.3.5 (REST/WS), React 18.3.1 / TypeScript 5.5.3
 
 ## Overview
 
@@ -49,7 +59,7 @@ This document provides foundational knowledge for implementing MRI/CT medical im
 | 03 | [ITK-VTK Integration](03-itk-vtk-integration.md) | ITK-VTK Integration Guide | Data Conversion, Coordinate Systems, Integrated Pipeline |
 | 04 | [DICOM Pipeline](04-dicom-pipeline.md) | Medical Image Processing Pipeline | Preprocessing, Segmentation, Registration, Measurement, Surface Extraction |
 | 05 | [pacs_system Integration](05-pacs-integration.md) | pacs_system Integration | DICOM File Processing, Network Services, Conversion |
-| 06 | [GUI Framework Comparison](06-gui-framework-comparison.md) | Historical C++ GUI Framework Analysis | Pre-web-client desktop UI evaluation (superseded by React web client in #542) |
+| 06 | [GUI Framework Comparison (Archived)](../archive/06-gui-framework-comparison.md) | Historical C++ GUI Framework Analysis | Pre-web-client desktop UI evaluation (superseded by React web client in #542) |
 | 07 | [Remote Visualization](07-remote-visualization.md) | Server-Side Rendering Architecture | VTK Streaming, WebSocket, Adaptive Quality, Platform-Independent Viewing |
 
 ---
@@ -96,7 +106,7 @@ volumeMapper->SetInputData(connector->GetOutput());
 | **File I/O** | `dicom_file` | `itk::ImageSeriesReader` | `vtkDICOMImageReader` |
 | **Filtering** | - | `itk::ImageToImageFilter` | `vtkImageAlgorithm` |
 | **Volume Rendering** | - | - | `vtkGPUVolumeRayCastMapper` |
-| **Surface Extraction** | - | - | `vtkMarchingCubes` |
+| **Surface Extraction** | - | - | `vtkFlyingEdges3D` |
 
 ---
 
@@ -231,4 +241,4 @@ If you have suggestions for improvements or find errors, please report them thro
 
 ---
 
-*For pacs_system specific documentation, see: `/Users/dongcheolshin/Sources/pacs_system/docs/`*
+*For pacs_system specific documentation, see [pacs_system docs](https://github.com/kcenon/pacs_system/tree/main/docs) or the sibling `../pacs_system/docs/` checkout.*

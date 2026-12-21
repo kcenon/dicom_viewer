@@ -1,11 +1,21 @@
+---
+doc_id: "DCV-FEAT-001"
+doc_title: "DICOM Viewer - Product Requirements Document (PRD)"
+doc_version: "0.3.0"
+doc_date: "2026-12-21"
+doc_status: "Accepted"
+project: "dicom_viewer"
+category: "FEAT"
+---
+
 # DICOM Viewer - Product Requirements Document (PRD)
 
-> **Architecture Update Notice (PR #542):** `dicom_viewer` migrated from the originally planned Qt6 desktop UI to a **Headless C++ Rendering Server** (`server/`, Crow REST + WebSocket) paired with a **React 18 / TypeScript / Vite Web Client** (`client/`). Qt6 is no longer a dependency; Qt6 references below are retained for historical specification traceability. See [README.md](../README.md) and [docs/ARCHITECTURE.md](ARCHITECTURE.md) for the current architecture.
+> **Language:** **English** | [한국어](PRD.kr.md)
 
-> **Version**: 0.6.0
+> **Version**: 0.3.0
 > **Created**: 2025-12-31
-> **Last Updated**: 2026-02-20
-> **Status**: Draft (Pre-release)
+> **Last Updated**: 2026-12-21
+> **Status**: Accepted
 > **Author**: Development Team
 
 ---
@@ -216,7 +226,7 @@
 
 | Requirement | Description |
 |-------------|-------------|
-| FR-004.1 | Marching Cubes isosurface extraction |
+| FR-004.1 | `vtkFlyingEdges3D` isosurface extraction |
 | FR-004.2 | Threshold-based tissue surface generation |
 | FR-004.3 | Surface smoothing and decimation |
 | FR-004.4 | Multi-surface simultaneous rendering (color-coded) |
@@ -524,44 +534,29 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│  ┌─────────────────────────────────────────────────────────────────┐   │
-│  │                        Menu Bar                                  │   │
-│  │  File  Edit  View  Tools  Image  Window  Help                   │   │
-│  └─────────────────────────────────────────────────────────────────┘   │
-│  ┌─────────────────────────────────────────────────────────────────┐   │
-│  │                        Tool Bar                                  │   │
-│  │  [Open] [Save] [PACS] │ [Scroll] [Zoom] [Pan] [W/L] [Measure]   │   │
-│  └─────────────────────────────────────────────────────────────────┘   │
-│  ┌───────────┬─────────────────────────────────────┬───────────────┐   │
-│  │           │                                     │               │   │
-│  │  Patient  │                                     │   Tools /     │   │
-│  │   List    │         Main Viewport               │   Properties  │   │
-│  │           │                                     │               │   │
-│  │  ───────  │    ┌─────────────────────────────┐  │   ─────────   │   │
-│  │  Studies  │    │                             │  │   Window/     │   │
-│  │  Series   │    │     2D / 3D View Area       │  │   Level       │   │
-│  │  Images   │    │                             │  │   ─────────   │   │
-│  │           │    │                             │  │   Transfer    │   │
-│  │           │    │                             │  │   Function    │   │
-│  │           │    └─────────────────────────────┘  │   ─────────   │   │
-│  │           │                                     │   Measure     │   │
-│  └───────────┴─────────────────────────────────────┴───────────────┘   │
-│  ┌─────────────────────────────────────────────────────────────────┐   │
-│  │                      Status Bar                                  │   │
-│  │  Patient: xxx  |  Series: xxx  |  Slice: 150/300  |  HU: 40     │   │
-│  └─────────────────────────────────────────────────────────────────┘   │
-│                                                                         │
+│  TopBar: [Study / PACS] [Layout: 1x1 | 2x2] [Tools] [Export] [Session] │
+├───────────┬─────────────────────────────────────┬───────────────────────┤
+│ SidePanel │       ViewportGrid (Browser)        │  Context Tool Panel   │
+│           │  ┌───────────────────────────────┐  │  ───────────────────  │
+│  Patient  │  │  RemoteViewport (<canvas>)    │  │  Segmentation         │
+│  Browser  │  │  Axial | Coronal | Sagittal   │  │  Measurement / ROI    │
+│  ───────  │  │  or 3D Offscreen Stream       │  │  4D Flow / Cardiac    │
+│  Studies  │  │  via WebSocket v2 binary      │  │  Transfer Function    │
+│  Series   │  │  + MeasurementOverlay (SVG)   │  │  Overlay / Report     │
+│           │  └───────────────────────────────┘  │                       │
+├───────────┴─────────────────────────────────────┴───────────────────────┤
+│  StatusBar: Study | Session ID | Frame FPS / Latency | Cursor Pos / HU │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
 | Requirement | Description |
 |-------------|-------------|
-| FR-011.1 | Qt6-based native UI |
+| FR-011.1 | Browser-based React 18 / TypeScript / Vite web UI connected to headless Crow server |
 | FR-011.2 | Dark theme default support |
-| FR-011.3 | Dockable panel structure |
+| FR-011.3 | Responsive collapsible panel structure (`SidePanel`, `ViewportGrid`) |
 | FR-011.4 | Keyboard shortcuts support |
-| FR-011.5 | Multi-monitor support |
-| FR-011.6 | Layout save/restore |
+| FR-011.5 | Cross-platform browser viewport responsiveness |
+| FR-011.6 | Zustand state persistence & server render session restore |
 
 ### 3.7 4D Flow MRI Analysis (P1 - High)
 
@@ -783,8 +778,8 @@
 
 | ID | Requirement | Details |
 |----|-------------|---------|
-| NFR-006 | Operating System | macOS 12+, Windows 10+, Ubuntu 20.04+ |
-| NFR-007 | Graphics Card | GPU supporting OpenGL 4.1+ |
+| NFR-006 | Operating System | Server: macOS 14+, Ubuntu 20.04+, Windows 10+; Client: Modern Chromium / Firefox / Safari |
+| NFR-007 | Graphics / Rendering | Offscreen GPU supporting OpenGL 4.1+ / EGL (CPU OSMesa fallback) |
 | NFR-008 | DICOM Standard | DICOM PS3.x compliant (Classic and Enhanced IODs) |
 | NFR-009 | Transfer Syntax | JPEG, JPEG2000, JPEG-LS, RLE |
 
@@ -816,53 +811,45 @@
 ├─────────────────────────────────────────────────────────────────────────┤
 │                                                                         │
 │   ┌─────────────────────────────────────────────────────────────────┐  │
-│   │                      Presentation Layer                          │  │
-│   │                                                                   │  │
-│   │    Qt6 Widgets + QVTKOpenGLNativeWidget                          │  │
-│   │                                                                   │  │
+│   │                    Web Client Layer (`client/`)                  │  │
+│   │    React 18.3.1 + TypeScript 5.5.3 + Vite 8.4.2                 │  │
+│   │    • Zustand stores, TanStack Query, WebSocket v2 canvas        │  │
+│   └─────────────────────────────────────────────────────────────────┘  │
+│                              │                                          │
+│   ┌─────────────────────────────────────────────────────────────────┐  │
+│   │                    Server API Layer (`server/`)                  │  │
+│   │    Crow v1.3.5 + standalone Asio (asio-1-30-2)                  │  │
+│   │    • REST endpoints (/api/v1/*) + Binary WebSocket v2 stream    │  │
 │   └─────────────────────────────────────────────────────────────────┘  │
 │                              │                                          │
 │   ┌─────────────────────────────────────────────────────────────────┐  │
 │   │                     Visualization Layer                          │  │
-│   │                                                                   │  │
-│   │    VTK 9.x                                                        │  │
+│   │    VTK 9.3+ (Offscreen EGL / OSMesa / Cocoa)                     │  │
 │   │    • vtkGPUVolumeRayCastMapper (Volume rendering)                │  │
-│   │    • vtkImageReslice (MPR)                                        │  │
-│   │    • vtkMarchingCubes (Surface extraction)                       │  │
-│   │    • vtkImageViewer2 (2D view)                                    │  │
-│   │    • Interactive widgets                                          │  │
-│   │                                                                   │  │
+│   │    • vtkImageReslice (MPR & Oblique reslice)                     │  │
+│   │    • vtkFlyingEdges3D (Isosurface extraction)                    │  │
 │   └─────────────────────────────────────────────────────────────────┘  │
 │                              │                                          │
 │   ┌─────────────────────────────────────────────────────────────────┐  │
 │   │                      Processing Layer                            │  │
-│   │                                                                   │  │
-│   │    ITK 5.x                                                        │  │
-│   │    • Image filtering (Gaussian, Anisotropic Diffusion)           │  │
-│   │    • Image segmentation (Region Growing, Level Sets)             │  │
-│   │    • Image registration                                           │  │
-│   │    • N4 Bias Field Correction                                    │  │
-│   │                                                                   │  │
+│   │    ITK 5.4+ & GDCM                                               │  │
+│   │    • Image filtering (Gaussian, Anisotropic Diffusion, N4)       │  │
+│   │    • Image segmentation (Region Growing, Level Sets, Watershed)  │  │
+│   │    • Image registration & Enhanced multi-frame DICOM I/O         │  │
 │   └─────────────────────────────────────────────────────────────────┘  │
 │                              │                                          │
 │   ┌─────────────────────────────────────────────────────────────────┐  │
-│   │                        Data Layer                                │  │
-│   │                                                                   │  │
-│   │    pacs_system (kcenon ecosystem)                                │  │
-│   │    • DICOM file parsing                                          │  │
-│   │    • Metadata extraction                                          │  │
-│   │    • Transfer Syntax decoding                                     │  │
-│   │    • DICOM network services (C-FIND, C-MOVE, C-STORE)            │  │
-│   │                                                                   │  │
+│   │                        Data & Security                           │  │
+│   │    pacs_system + OpenSSL 3.x (3.4.1) + jwt-cpp + nlohmann_json   │  │
+│   │    • C-ECHO, C-FIND, C-MOVE, C-STORE SCP, DICOMweb               │  │
+│   │    • Redis session store, PostgreSQL HIPAA audit sink (optional) │  │
 │   └─────────────────────────────────────────────────────────────────┘  │
-│                                                                         │
+│                              │                                          │
 │   ┌─────────────────────────────────────────────────────────────────┐  │
 │   │                     Foundation Layer                             │  │
-│   │                                                                   │  │
-│   │    C++20 / CMake 3.20+                                           │  │
+│   │    C++23 / CMake 3.20+                                           │  │
 │   │    kcenon ecosystem (common_system, container_system,            │  │
-│   │                       thread_system, network_system)             │  │
-│   │                                                                   │  │
+│   │      thread_system, logger_system, network_system)               │  │
 │   └─────────────────────────────────────────────────────────────────┘  │
 │                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘
@@ -872,26 +859,29 @@
 
 | Component | Version | Purpose |
 |-----------|---------|---------|
-| **C++** | C++20 | Language standard |
+| **C++** | C++23 | Language standard (`std::expected`) |
 | **CMake** | 3.20+ | Build system |
-| **Qt** | 6.5+ | GUI framework |
-| **VTK** | 9.3+ | Visualization |
-| **ITK** | 5.4+ | Image processing |
-| **pacs_system** | Latest | DICOM processing |
+| **Server API** | Crow `v1.3.5` + Asio `asio-1-30-2` | Headless HTTP REST + WebSocket v2 |
+| **Web Client** | React `18.3.1` / TS `5.5.3` / Vite `8.4.2` | Browser application (`client/`) |
+| **VTK** | 9.3+ | Offscreen visualization & `vtkFlyingEdges3D` |
+| **ITK** | 5.4+ | Medical image processing & DICOM I/O |
+| **OpenSSL** | 3.x (`3.4.1` vcpkg override) | TLS, cryptography, JWKS/JWT |
+| **pacs_system** | Tier 5 (kcenon ecosystem) | DICOM network & dataset services |
 
 ### 5.3 Build Dependencies
 
-```cmake
-# vcpkg.json
+```json
+// vcpkg.json (C++ server & service dependencies)
 {
+    "name": "dicom-viewer",
+    "version": "0.3.0",
     "dependencies": [
-        { "name": "itk", "features": ["vtk"] },
-        { "name": "vtk", "features": ["qt"] },
-        { "name": "qt6" },
-        { "name": "pacs-system" }
+        "spdlog", "fmt", "nlohmann-json", "gtest",
+        "jwt-cpp", "curl", "hiredis", "libpq"
     ]
 }
 ```
+> Additional system/ecosystem dependencies: ITK 5.4+, VTK 9.3+, GDCM, FFTW3, OpenSSL 3.x, ZLIB, Expat, `pacs_system` (and kcenon tiers 0–4), plus Node.js 20+ for `client/`.
 
 ---
 
@@ -903,88 +893,53 @@
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                        DICOM Viewer Architecture                         │
 ├─────────────────────────────────────────────────────────────────────────┤
-│                                                                         │
 │   ┌─────────────────────────────────────────────────────────────────┐  │
-│   │                          UI Layer                                │  │
-│   │                                                                   │  │
-│   │  MainWindow ─┬─ PatientBrowser (Patient/Series navigation)       │  │
-│   │              ├─ ViewportManager (Viewport management)            │  │
-│   │              ├─ ToolsPanel (Tools panel)                         │  │
-│   │              └─ StatusBar (Status display)                       │  │
-│   │                                                                   │  │
+│   │                 Web Client Layer (`client/`)                     │  │
+│   │  AppLayout ─┬─ PatientBrowser / Study & PACS Queries            │  │
+│   │             ├─ ViewportGrid / RemoteViewport (WebSocket v2)     │  │
+│   │             ├─ SidePanel (Seg / Measure / Flow / Report)        │  │
+│   │             └─ StatusBar (Session, Frame Telemetry)             │  │
+│   └─────────────────────────────────────────────────────────────────┘  │
+│                              │ REST (/api/v1/*) + WS v2                 │
+│                              ↓                                          │
+│   ┌─────────────────────────────────────────────────────────────────┐  │
+│   │               Server API Layer (`server/`)                       │  │
+│   │  ApiServer (Crow) ─┬─ auth / session / study / pacs routes      │  │
+│   │                    ├─ render / segmentation / measurement       │  │
+│   │                    └─ flow / cardiac / export / health routes   │  │
 │   └─────────────────────────────────────────────────────────────────┘  │
 │                              │                                          │
 │                              ↓                                          │
 │   ┌─────────────────────────────────────────────────────────────────┐  │
-│   │                      Controller Layer                            │  │
-│   │                                                                   │  │
-│   │  ViewerController ─┬─ LoadingController (Loading control)        │  │
-│   │                    ├─ RenderingController (Rendering control)    │  │
-│   │                    └─ ToolController (Tool control)              │  │
-│   │                                                                   │  │
+│   │              14 Modular Static Services (`src/services/`)        │  │
+│   │  render_service | segmentation_service | measurement_service    │  │
+│   │  preprocessing_service | pacs_service | export_service          │  │
+│   │  flow_service | enhanced_dicom_service | cardiac_service        │  │
+│   │  coordinate_service | auth_service | store_service | config     │  │
 │   └─────────────────────────────────────────────────────────────────┘  │
 │                              │                                          │
 │                              ↓                                          │
 │   ┌─────────────────────────────────────────────────────────────────┐  │
-│   │                       Service Layer                              │  │
-│   │                                                                   │  │
-│   │  ┌───────────────┐  ┌───────────────┐  ┌───────────────────────┐│  │
-│   │  │ ImageService  │  │ RenderService │  │    NetworkService     ││  │
-│   │  │               │  │               │  │                       ││  │
-│   │  │ • Loading     │  │ • Volume      │  │ • C-FIND              ││  │
-│   │  │ • Processing  │  │ • Surface     │  │ • C-MOVE              ││  │
-│   │  │ • Segmentation│  │ • MPR         │  │ • C-STORE             ││  │
-│   │  │ • Measurement │  │ • 2D View     │  │                       ││  │
-│   │  └───────────────┘  └───────────────┘  └───────────────────────┘│  │
-│   │                                                                   │  │
+│   │               Core / Data Layer (`dicom_viewer_core`)            │  │
+│   │  DicomLoader | SeriesBuilder | ImageConverter | ProjectManager   │  │
 │   └─────────────────────────────────────────────────────────────────┘  │
-│                              │                                          │
-│                              ↓                                          │
-│   ┌─────────────────────────────────────────────────────────────────┐  │
-│   │                        Data Layer                                │  │
-│   │                                                                   │  │
-│   │  ┌───────────────┐  ┌───────────────┐  ┌───────────────────────┐│  │
-│   │  │ ImageData     │  │ DicomData     │  │     MetaData          ││  │
-│   │  │               │  │               │  │                       ││  │
-│   │  │ • ITK Image   │  │ • pacs_system │  │ • Patient Info        ││  │
-│   │  │ • VTK Image   │  │   Dataset     │  │ • Study Info          ││  │
-│   │  │               │  │               │  │ • Series Info         ││  │
-│   │  └───────────────┘  └───────────────┘  └───────────────────────┘│  │
-│   │                                                                   │  │
-│   └─────────────────────────────────────────────────────────────────┘  │
-│                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### 6.2 Module Dependencies
 
 ```
-┌─────────────────────────────────────────────────────────────────────────┐
-│                        Module Dependencies                               │
-├─────────────────────────────────────────────────────────────────────────┤
-│                                                                         │
-│   dicom_viewer_ui                                                       │
-│        │                                                                │
-│        ↓                                                                │
-│   dicom_viewer_controller ←─────────────────────────────────┐          │
-│        │                                                    │          │
-│        ↓                                                    │          │
-│   ┌────┴────┬────────────────┬────────────────┐             │          │
-│   ↓         ↓                ↓                ↓             │          │
-│   image_    render_          network_         measurement_  │          │
-│   service   service          service          service       │          │
-│   │         │                │                │             │          │
-│   └────┬────┴────────────────┴────────────────┘             │          │
-│        ↓                                                    │          │
-│   dicom_viewer_core (common data structures, utilities) ────┘          │
-│        │                                                                │
-│        ↓                                                                │
-│   ┌────┴────┬────────────────┬────────────────┐                        │
-│   ↓         ↓                ↓                ↓                        │
-│   pacs_     ITK              VTK              Qt6                       │
-│   system                                                                │
-│                                                                         │
-└─────────────────────────────────────────────────────────────────────────┘
+dicom_viewer (headless Crow server executable)
+    ├── render_service ────── VTK 9.3+ (Offscreen, vtkFlyingEdges3D)
+    ├── segmentation_service ─ ITK 5.4+ (LevelSets, Watershed)
+    ├── measurement_service / preprocessing_service / export_service
+    ├── pacs_service ──────── pacs_system (C-ECHO/FIND/MOVE/STORE, DICOMweb)
+    ├── flow_service / cardiac_service / enhanced_dicom_service (GDCM)
+    ├── auth_service / store_service / config_service / coordinate_service
+    └── dicom_viewer_core ─── ITK + GDCM + zlib
+
+client/ (React 18.3.1 + TypeScript 5.5.3 + Vite 8.4.2)
+    └── REST (`httpClient`) + Binary WebSocket v2 (`wsManager`) ──> dicom_viewer
 ```
 
 ---
@@ -1027,7 +982,7 @@
 | Item | Description | Completion Criteria |
 |------|-------------|---------------------|
 | M1.1 | Project structure setup | CMake build success |
-| M1.2 | Qt6 basic UI | MainWindow, basic layout |
+| M1.2 | Server & Web UI shell | Headless Crow server scaffold + React 18 `AppLayout` (migrated in PR #542) |
 | M1.3 | pacs_system integration | Single DICOM file load |
 | M1.4 | ITK integration | pacs → ITK 3D volume conversion |
 | M1.5 | VTK integration | ITK → VTK conversion, basic rendering |
@@ -1039,7 +994,7 @@
 | M2.1 | DICOM series loading | 512x512x300 volume load in under 3 seconds |
 | M2.2 | Volume rendering | GPU Ray Casting, 30 FPS |
 | M2.3 | MPR view | Axial/Coronal/Sagittal synchronization |
-| M2.4 | Surface rendering | Marching Cubes, smoothing |
+| M2.4 | Surface rendering | `vtkFlyingEdges3D`, smoothing |
 | M2.5 | Presets | CT Bone, CT Soft Tissue, CT Lung |
 | M2.6 | Window/Level | Mouse drag adjustment |
 
@@ -1121,7 +1076,7 @@
 |------|--------|-------------|------------|
 | VTK/ITK learning curve | Medium | High | Utilize example code based on reference documentation |
 | PACS integration complexity | Medium | Medium | Build unit test environment |
-| UI/UX requirement changes | Low | Medium | Flexible structure with docking panels |
+| UI/UX requirement changes | Low | Medium | Modular React panels and Zustand state stores |
 
 ---
 
@@ -1170,6 +1125,7 @@ For coordinate system information, see [03-itk-vtk-integration.md](reference/03-
 | 0.4.0 | 2026-02-11 | Development Team | Added FR-014 (4D Flow MRI Analysis) with 21 sub-requirements; added NFR-016~020 for tiered performance targets; added UC-11, UC-12; added Milestone 5 (v0.6.0) |
 | 0.5.0 | 2026-02-12 | Development Team | Added FR-015 (Enhanced DICOM IOD, 6 sub-reqs), FR-016 (Cardiac CT, 14 sub-reqs), FR-017 (Cine MRI, 4 sub-reqs); added NFR-021~024; added UC-13~16; added Milestone 6 (v0.7.0) |
 | 0.6.0 | 2026-02-20 | Development Team | Added FR-018 (Data Export and Interoperability, 7 sub-reqs); added UC-17; updated release timeline with completion status for v0.3-v0.7 |
+| 0.3.0 | 2026-12-21 | Development Team | Re-aligned document version with `CMakeLists.txt` (`0.3.0`); updated UI, tech stack, and architecture specs from legacy desktop/C++20 assumptions to Headless Crow C++23 + React 18 Web Client + `vtkFlyingEdges3D` |
 
 > **Note**: v0.x.x are Pre-release versions. Official releases start from v1.0.0.
 

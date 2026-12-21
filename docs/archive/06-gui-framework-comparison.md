@@ -1,4 +1,15 @@
+---
+doc_title: "C++ GUI Framework Comparison for Medical Imaging (Archived)"
+doc_version: "0.3.0"
+doc_date: "2026-12-21"
+doc_status: "Deprecated"
+project: "dicom_viewer"
+category: "GUID"
+---
+
 # C++ GUI Framework Comparison for Medical Imaging
+
+> **Deprecated / Archived (PR #542):** `dicom_viewer` removed the Qt6 desktop UI (`include/ui/`, `src/ui/`) and migrated to a headless C++23 rendering server (`server/`, Crow REST + WebSocket v2) with a React 18 web client (`client/`). This document is retained in `docs/archive/` for historical reference only. See [ARCHITECTURE.md](../ARCHITECTURE.md), [SDS.md](../SDS.md), and [07-remote-visualization.md](../reference/07-remote-visualization.md) for active documentation.
 
 > **Architecture Update Notice (PR #542):** `dicom_viewer` migrated from the originally planned Qt6 desktop UI to a **Headless C++ Rendering Server** (`server/`, Crow REST + WebSocket) paired with a **React 18 / TypeScript / Vite Web Client** (`client/`). Qt6 is no longer a dependency; Qt6 sections below are retained for historical reference. See [docs/ARCHITECTURE.md](../ARCHITECTURE.md) for the current architecture.
 
