@@ -2,6 +2,13 @@
 layout: default
 title: Home
 nav_order: 1
+doc_id: "DCV-GUID-001"
+doc_title: "DICOM Viewer Documentation Home"
+doc_version: "0.3.0"
+doc_date: "2026-12-21"
+doc_status: "Released"
+project: "dicom_viewer"
+category: "GUID"
 ---
 
 # DICOM Viewer Documentation
@@ -26,6 +33,9 @@ A high-performance medical image viewer designed for radiologists and medical im
 
 | Document | Description |
 |----------|-------------|
+| [SSOT Registry](README.md) | Single Source of Truth document index (`DCV-*`) |
+| [Architecture](ARCHITECTURE.md) | Four-layer architecture, CMake targets, data pipelines, and React hierarchy |
+| [Benchmarks](BENCHMARKS.md) | CI A/B benchmark summaries and optimization baseline ([Baseline](performance/BASELINE.md)) |
 | [PRD](PRD.md) | Product Requirements Document - Vision, Goals, Feature Requirements |
 | [SRS](SRS.md) | Software Requirements Specification - Detailed Technical Requirements |
 | [SDS](SDS.md) | Software Design Specification - Architecture and Module Design |
@@ -42,7 +52,7 @@ Technical reference documents covering the core technology stack:
 | 03 | [ITK-VTK Integration](reference/03-itk-vtk-integration.md) | ITK-VTK Integration Guide |
 | 04 | [DICOM Pipeline](reference/04-dicom-pipeline.md) | Medical Image Processing Pipeline |
 | 05 | [pacs_system Integration](reference/05-pacs-integration.md) | pacs_system Integration Guide |
-| 06 | [GUI Framework Comparison](reference/06-gui-framework-comparison.md) | C++ GUI Framework Analysis |
+| 06 | [GUI Framework Comparison (Archived)](archive/06-gui-framework-comparison.md) | Historical C++ GUI Framework Analysis (superseded by React web client) |
 | 07 | [Remote Visualization](reference/07-remote-visualization.md) | Server-Side Rendering Architecture |
 
 ## Korean Documentation (한국어)
@@ -86,12 +96,12 @@ Technical reference documents covering the core technology stack:
 
 | Component | Technology | Version |
 |-----------|------------|---------|
-| **Backend Language** | C++ | C++23 |
+| **Backend Language** | C++ | C++23 (`std::expected`) |
 | **Build** | CMake | 3.20+ |
-| **Server API** | Crow (REST + WebSocket) | Bundled via FetchContent |
-| **Web Client** | React + TypeScript + Vite | React 18 / Vite 8 |
+| **Server API** | Crow (REST + WebSocket v2) + standalone Asio | Crow v1.3.5 / asio-1-30-2 |
+| **Web Client** | React + TypeScript + Vite | React 18.3.1 / TS 5.5.3 / Vite 8.4.2 |
 | **Image Processing** | ITK | 5.4+ |
-| **Visualization** | VTK (Offscreen/EGL/OSMesa) | 9.3+ |
+| **Visualization** | VTK (`vtkFlyingEdges3D`, Offscreen Metal/EGL/OSMesa) | 9.3+ |
 | **DICOM Network** | pacs_system | Latest |
 
 ## Roadmap

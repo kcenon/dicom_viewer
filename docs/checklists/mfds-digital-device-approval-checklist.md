@@ -1,9 +1,11 @@
 ---
-doc_id: DV-CHK-MFDS-APPROVAL
-doc_version: 0.1.0
-doc_date: 2026-10-03
-doc_status: Draft
-product: dicom_viewer
+doc_id: "DCV-SECU-004"
+doc_title: "MFDS Digital Medical Device Approval Checklist"
+doc_version: "0.3.0"
+doc_date: "2026-10-03"
+doc_status: "Draft"
+project: "dicom_viewer"
+category: "SECU"
 ---
 
 # MFDS digital medical device approval checklist

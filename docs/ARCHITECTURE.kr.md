@@ -1,3 +1,13 @@
+---
+doc_id: "DCV-ARCH-002"
+doc_title: "dicom_viewer 아키텍처"
+doc_version: "0.3.0"
+doc_date: "2026-12-21"
+doc_status: "Accepted"
+project: "dicom_viewer"
+category: "ARCH"
+---
+
 # dicom_viewer 아키텍처
 
 > **Language:** [English](ARCHITECTURE.md) | **한국어**
@@ -8,11 +18,12 @@
 2. [시스템 구조](#시스템-구조)
 3. [코어 컴포넌트](#코어-컴포넌트)
 4. [서비스 레이어](#서비스-레이어)
-5. [UI 레이어](#ui-레이어)
+5. [웹 클라이언트 및 서버 API 레이어](#웹-클라이언트-및-서버-api-레이어)
 6. [데이터 흐름](#데이터-흐름)
 7. [설계 원칙](#설계-원칙)
 8. [의존성](#의존성)
 9. [성능 목표](#성능-목표)
+10. [테스트 인프라](#테스트-인프라)
 
 ---
 
@@ -20,14 +31,14 @@
 
 ### 목적
 
-dicom_viewer는 영상의학 전문의와 연구자를 위한 고성능 의료 영상 뷰어입니다. 3D 볼륨 렌더링, MPR(Multi-Planar Reconstruction), 세그멘테이션, 4D Flow MRI 분석, 심장 영상 워크플로우를 지원합니다.
+`dicom_viewer`는 영상의학 전문의와 연구자를 위한 고성능 의료 영상 뷰어입니다. 헤드리스 C++23 렌더링 서버(`server/`)와 브라우저 기반 React 18 / TypeScript 웹 클라이언트(`client/`) 구성을 통해 오프스크린 GPU/CPU 3D 볼륨 렌더링, MPR(Multi-Planar Reconstruction), 인터랙티브·자동 세그멘테이션, 4D Flow MRI 분석, 심장 CT/MRI 워크플로우를 제공합니다.
 
 ### 설계 목표
 
-- **성능**: GPU 가속 볼륨 렌더링으로 인터랙티브 프레임 레이트 달성
-- **모듈성**: 명확한 인터페이스를 가진 독립적인 서비스 모듈
-- **확장성**: 플러그인 방식의 벤더별 파서 및 내보내기 포맷
-- **정확성**: DICOM 표준 준수 및 정확한 Hounsfield Unit 처리
+- **성능**: 바이너리 WebSocket v2로 스트리밍되는 오프스크린 GPU 가속 볼륨 렌더링으로 인터랙티브 프레임 레이트 달성
+- **모듈성**: 명확한 의존성 경계를 갖춘 14개의 독립 CMake 정적 라이브러리 타깃
+- **확장성**: 플러그인 방식의 벤더별 파서(`IVendorFlowParser`) 및 다중 포맷 내보내기 파이프라인
+- **정확성**: DICOM 표준 준수, 명시적 C++23 `std::expected` 오류 처리, 정확한 Hounsfield Unit 보정
 
 ---
 
@@ -35,434 +46,258 @@ dicom_viewer는 영상의학 전문의와 연구자를 위한 고성능 의료 �
 
 ### 4계층 Server-Client 아키텍처
 
-> **아키텍처 변경 안내:** PR #542에서 Qt6 데스크톱 UI(`include/ui/`, `src/ui/`)가 제거되고, 헤드리스 C++ 렌더링 서버(`server/`, Crow REST + WebSocket)와 브라우저 기반 React 18 / TypeScript 웹 클라이언트(`client/`) 아키텍처로 전환되었습니다.
+본 시스템은 헤드리스 C++23 렌더링 서버(`server/`, Crow `v1.3.5` REST + WebSocket v2 over standalone Asio `asio-1-30-2`)와 브라우저 기반 React `18.3.1` / TypeScript `5.5.3` / Vite `8.4.2` 웹 클라이언트(`client/`)를 결합합니다.
 
-```
-+-----------------------------------------------------------+
-|  웹 클라이언트 레이어 (React 18 + TypeScript + Vite)       |
-|  Browser UI, PatientBrowser, Viewport, MeasurementPanel   |
-+-----------------------------------------------------------+
-|  서버 API 레이어 (Crow REST + WebSocket)                   |
-|  Auth/JWT+CSRF, Study, Render, Segmentation, Measurement  |
-+-----------------------------------------------------------+
-|  서비스 레이어                                             |
-|  Render, Segmentation, Measurement, Preprocessing,        |
-|  PACS, Export, Flow, Cardiac, Enhanced DICOM,             |
-|  Coordinate, Auth, Audit, Store, Config                   |
-+-----------------------------------------------------------+
-|  코어 / 데이터 레이어                                      |
-|  DicomLoader, SeriesBuilder, ImageConverter,               |
-|  HounsfieldConverter, ProjectManager, DataSerializer       |
-+-----------------------------------------------------------+
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/architecture-layers-dark.svg">
+  <img src="assets/diagrams/architecture-layers.svg" alt="dicom_viewer 4계층 Server-Client 아키텍처">
+</picture>
 
 ### 디렉토리 구조
 
 ```
 dicom_viewer/
 ├── include/
-│   ├── core/                   # 핵심 데이터 구조 및 로더
-│   │   ├── dicom_loader.hpp
-│   │   ├── series_builder.hpp
-│   │   ├── image_converter.hpp
-│   │   ├── hounsfield_converter.hpp
-│   │   ├── transfer_syntax_decoder.hpp
-│   │   ├── project_manager.hpp
-│   │   └── data_serializer.hpp
-│   └── services/               # 서비스 레이어 모듈
-│       ├── render/
-│       ├── segmentation/
-│       ├── measurement/
-│       ├── preprocessing/
-│       ├── export/
-│       ├── flow/
-│       ├── enhanced_dicom/
-│       ├── cardiac/
-│       ├── coordinate/
-│       ├── auth/
-│       ├── audit/
-│       ├── store/
-│       └── config/
-├── src/                        # 구현 파일 (include/ 구조를 미러링)
-│   ├── core/
-│   └── services/
-├── server/                     # 헤드리스 C++ REST/WebSocket 렌더링 서버
+│   ├── core/                       # 핵심 데이터 구조, 로더, ZIP/NRRD 직렬화 (11개 헤더)
+│   │   ├── detail/parallel_for.hpp
+│   │   ├── platform/macos_math_fix.hpp
+│   │   └── *.hpp                   # dicom_loader, series_builder, image_converter, ...
+│   └── services/                   # 평탄화된 서비스 헤더 (15개 헤더: PACS, DICOMweb, audit_service, 렌더러)
+│       ├── auth/                   # AuthProvider, LdapAuthProvider, OidcAuthProvider, RbacChecker
+│       ├── cardiac/                # CalciumScorer, CardiacPhaseDetector, CineOrganizer, CPR, Centerline
+│       ├── config/                 # DeploymentConfig YAML/env 설정
+│       ├── coordinate/             # MPRCoordinateTransformer
+│       ├── enhanced_dicom/         # EnhancedDicomParser, FunctionalGroupParser, FrameExtractor
+│       ├── export/                 # Data/Mesh/EnSight/MATLAB/Video/SR 내보내기, ReportGenerator
+│       ├── flow/                   # FlowDicomParser, VelocityFieldAssembler, VendorParsers, VesselAnalyzer
+│       ├── measurement/            # Linear/Area/Volume/ROI/Shape 계측 도구
+│       ├── preprocessing/          # Gaussian, Anisotropic, N4Bias, Isotropic, HistogramEqualizer
+│       ├── render/                 # OffscreenRenderContext, RenderSessionManager, FrameEncoder, WebSocketFrameStreamer (14개 헤더)
+│       ├── segmentation/           # Threshold/Region/LevelSet/Watershed, Brush/Hollow/Morphological (20개 헤더)
+│       └── store/                  # InMemorySessionStore, RedisSessionStore, PostgresAuditSink
+├── src/                            # 서비스 및 코어 C++23 구현체
+│   ├── core/                       # 8개 구현 파일
+│   └── services/                   # auth (4), cardiac (5), config (1), coordinate (1), enhanced_dicom (5),
+│                                   # export (8), flow (10), measurement (5), pacs (9, audit_service.cpp 포함),
+│                                   # preprocessing (5), render (19), segmentation (19), store (3)
+├── server/                         # 헤드리스 C++ REST/WebSocket 렌더링 서버 실행 파일 (`dicom_viewer`)
 │   ├── CMakeLists.txt
 │   ├── Dockerfile
 │   ├── nginx/
 │   └── src/
-├── client/                     # React 18 + TypeScript + Vite 웹 클라이언트
-├── config/                     # deployment.yaml 설정 템플릿
+│       ├── main.cpp
+│       └── api/                    # api_server + 11개 도메인 *_routes 파일 (auth, cardiac, export, flow, health, measurement, pacs, render, segmentation, session, study)
+├── client/                         # React 18.3.1 + TypeScript 5.5.3 + Vite 8.4.2 웹 클라이언트
+│   └── src/
+│       ├── api/                    # httpClient, wsManager (WebSocket v2), endpoints
+│       ├── components/             # auth (3), dialogs (2), layout (4), panels (7), viewport (3)
+│       ├── stores/                 # 9개 Zustand 스토어
+│       └── types/                  # api.ts, models.ts, websocket.ts
+├── config/                         # deployment.yaml 설정 템플릿
 ├── tests/
-│   ├── unit/
-│   ├── integration/
-│   └── test_utils/
-├── fuzz/                       # libFuzzer 타깃 (ZIP, NRRD 파서)
-├── docs/                       # 문서 (PRD, SRS, SDS, Architecture)
-└── benchmarks/                 # 성능 벤치마크
+│   ├── unit/                       # 106개 유닛 테스트 소스 파일
+│   ├── integration/                # 7개 통합 테스트 소스 파일
+│   └── test_utils/                 # 팬텀 및 벤치마크 픽스처
+├── fuzz/                           # 3개 libFuzzer 타깃 (ZIP, NRRD, Enhanced DICOM 파서)
+├── docs/                           # 아키텍처, PRD, SRS, SDS, 체크리스트, 레퍼런스 가이드
+└── benchmarks/                     # 성능 벤치마크 하네스 및 기준선 문서
 ```
 
-### 의존성 다이어그램
+### CMake 타깃 의존성 아키텍처
 
-```
-dicom_viewer (헤드리스 서버 실행 파일)
-    │
-    ├── server API ──────────── Crow (REST + WebSocket, standalone asio)
-    │   ├── render_service ──── VTK (RenderingVolume, Offscreen)
-    │   ├── segmentation_service ── ITK (Segmentation, LevelSets)
-    │   ├── measurement_service
-    │   ├── preprocessing_service ── ITK (Filtering), FFTW3
-    │   ├── pacs_service ────── pacs_system (kcenon 에코시스템)
-    │   ├── export_service
-    │   ├── flow_service
-    │   ├── cardiac_service
-    │   ├── enhanced_dicom_service ── GDCM
-    │   ├── auth/audit/store ── OpenSSL 3.x, jwt-cpp, libcurl, Redis, PostgreSQL
-    │   └── coordinate_service
-    │
-    ├── dicom_viewer_core ───── ITK (IO, GDCM), zlib
-    │
-    └── kcenon 에코시스템
-        ├── pacs_system (DICOM 네트워크)
-        ├── thread_system (스레드 풀)
-        ├── logger_system (로깅)
-        └── common_system (공유 인터페이스)
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/cmake-targets-dark.svg">
+  <img src="assets/diagrams/cmake-targets.svg" alt="dicom_viewer CMake 타깃 의존성 그래프">
+</picture>
 
 ---
 
 ## 코어 컴포넌트
 
-### 1. DicomLoader
+### 1. DicomLoader & SeriesBuilder
 
-**역할**: DICOM 파일 파싱 및 시리즈 조립
+**역할**: DICOM 파일 파싱 및 3D 볼륨 조립
 
-**주요 클래스**:
-- `DicomLoader`: 파일 및 디렉토리 스캐닝, 메타데이터 추출
-- `SeriesBuilder`: 정렬된 슬라이스를 3D ITK 볼륨으로 조립
-
-**담당 기능**:
-- DICOM 태그 파싱 (환자 정보, study/series 메타데이터, 픽셀 데이터)
-- 위치와 방향 기준으로 슬라이스 정렬
-- 시리즈 일관성 검증 (간격, 방향)
-- 정렬된 슬라이스로부터 `itk::Image<short, 3>` 볼륨 생성
+- `DicomLoader`: 파일/디렉토리 스캐닝, 메타데이터 및 문자셋 추출
+- `SeriesBuilder`: 위치와 방향 기준으로 슬라이스를 정렬해 `itk::Image<short, 3>` 볼륨을 조립하고 시리즈 일관성 검증
 
 ### 2. ImageConverter
 
 **역할**: ITK와 VTK 이미지 표현 간의 브릿지
 
-**주요 동작**:
-- `itk::Image`에서 `vtkImageData`로 변환
-- 픽셀 타입 처리 (8비트, 16비트, float)
-- 좌표계 정렬 (ITK LPS에서 VTK RAS로)
+- `itk::Image`에서 `vtkImageData`로의 변환 (8비트, 16비트, float)
+- ITK LPS와 VTK RAS 좌표계 정렬
 
 ### 3. HounsfieldConverter
 
 **역할**: CT 픽셀 값을 Hounsfield Unit으로 매핑
 
-**기능**:
-- Rescale slope/intercept 적용
-- 조직 유형 분류 (air, fat, water, soft tissue, bone)
-- 저장값 역변환 지원
+- DICOM Rescale Slope 및 Intercept 적용
+- 조직 유형 분류(공기, 지방, 물, 연조직, 뼈) 및 저장값 역변환 지원
 
 ### 4. TransferSyntaxDecoder
 
-**역할**: DICOM transfer syntax 지원
+**역할**: 압축·비압축 DICOM Transfer Syntax 디코딩
 
-**지원 구문**:
-- Implicit/Explicit VR Little Endian
-- JPEG Baseline, JPEG Lossless (Processes 14, 18)
-- JPEG 2000 (무손실/손실)
-- JPEG-LS (무손실/근무손실)
-- RLE Lossless
+- Implicit/Explicit VR Little Endian, JPEG Baseline, JPEG Lossless (Processes 14, 18), JPEG 2000, HTJ2K, JPEG-LS, RLE Lossless
 
-### 5. ProjectManager
+### 5. ProjectManager & DataSerializer
 
-**역할**: 프로젝트 파일 영속화 (.flo 포맷)
+**역할**: 프로젝트 파일 영속화(`.flo` 포맷) 및 ZIP/NRRD 아카이브 처리
 
-**기능**:
-- ZIP 기반 컨테이너에 NRRD 이미지 데이터 저장
-- 세그멘테이션 마스크 직렬화
-- 측정값 및 어노테이션 영속화
+- `ZipArchive`: 경로 탐색(path traversal) 및 크기 제한 검사를 포함한 안전한 ZIP 컨테이너 직렬화
+- NRRD 볼륨 이미지, 압축 세그멘테이션 라벨 맵, 계측값 및 어노테이션 저장
 
 ---
 
 ## 서비스 레이어
 
-각 서비스는 별도의 CMake 정적 라이브러리로 빌드되어, 독립적인 테스트와 명확한 의존성 경계를 제공합니다.
+각 서비스는 독립적인 CMake 정적 라이브러리(총 14개 정적 라이브러리)로 빌드되어, 격리된 단위 테스트와 명확한 의존성 경계를 보장합니다.
 
-### Render Service
-
-VTK 기반 시각화를 제공하는 6개의 렌더링 컴포넌트.
+### Render Service (`render_service` — 19 `.cpp` 유닛)
 
 | 컴포넌트 | 설명 |
 |---------|------|
-| `VolumeRenderer` | GPU ray casting(CPU 폴백 지원), transfer function 프리셋 |
-| `SurfaceRenderer` | Marching Cubes 등표면 추출 |
-| `MPRRenderer` | Axial/Coronal/Sagittal 슬라이스 동기화 뷰 |
-| `ObliquResliceRenderer` | 임의 각도 리슬라이싱 |
-| `HemodynamicOverlayRenderer` | 볼륨 위 4D Flow 오버레이 |
-| `StreamlineOverlayRenderer` | 섬유 추적 시각화 |
-| `TransferFunctionManager` | 색상/투명도 프리셋 관리, 커스텀 프리셋 지원 |
+| `VolumeRenderer` | 오프스크린 GPU ray casting(CPU 폴백 지원) 및 Transfer Function 프리셋 |
+| `SurfaceRenderer` | `vtkFlyingEdges3D` 기반 등표면(isosurface) 추출 (3D 삼각 메시 생성) |
+| `MPRRenderer` | 동기화된 Axial/Coronal/Sagittal 슬라이스 뷰 |
+| `ObliqueResliceRenderer` | 임의 각도 경사(oblique) 평면 리슬라이싱 |
+| `HemodynamicOverlayRenderer` | 3D 볼륨 및 MPR 평면 위 4D Flow 스칼라/벡터 오버레이 |
+| `HemodynamicSurfaceManager` | 혈류역학 스칼라 매핑을 위한 표면 오버레이 수명 주기 관리 |
+| `StreamlineOverlayRenderer` | 유선(streamline) 및 LIC 오버레이 시각화 |
+| `TransferFunctionManager` | 색상/투명도 LUT 프리셋 관리 |
+| `AscViewController` | Axial/Sagittal/Coronal 뷰포트 조정 |
+| `OffscreenRenderContext` | 헤드리스 OpenGL/EGL/OSMesa 오프스크린 VTK 렌더 윈도우 관리 |
+| `RenderSession` | 세션별 상태 유지 렌더링 파이프라인 (볼륨 + MPR + 세그멘테이션 오버레이) |
+| `RenderSessionManager` | 동시 세션 수명 주기, 한도 및 유휴 세션 정리 관리 |
+| `FrameEncoder` | 스트리밍용 JPEG/PNG/raw 프레임 및 변경 타일 델타 인코더 |
+| `WebSocketFrameStreamer` | 바이너리 WebSocket v2 프레임 송신 및 입력 이벤트 수신 |
+| `InputEventDispatcher` | WebSocket 포인터/휠/키보드 이벤트를 VTK 인터랙터로 전달 |
+| `AdaptiveQualityController` | 카메라 조작 중 해상도/JPEG 품질 동적 스케일링 |
+| `DirtyRegionTracker` | 대역폭 절감을 위한 바운딩 박스 기반 변경 타일 탐지 |
+| `SessionTokenValidator` | 세션 토큰 암호 검증 및 세션 바인딩 |
+| `GpuMemoryBudgetManager` | GPU VRAM 할당 추적 및 퇴거(eviction) 정책 적용 |
 
-### Segmentation Service
-
-인터랙티브 및 자동 세그멘테이션을 위한 16개 컴포넌트.
-
-| 컴포넌트 | 설명 |
-|---------|------|
-| `ThresholdSegmenter` | Otsu 자동 임계값 설정 |
-| `RegionGrowingSegmenter` | Confidence connected 영역 성장 |
-| `LevelSetSegmenter` | Geodesic active contour (GAC) |
-| `WatershedSegmenter` | 형태학적 워터셰드 |
-| `ManualSegmentationController` | 브러시/지우개/채우기 도구 |
-| `LabelManager` | 다중 라벨 관리 및 색상 할당 |
-| `MorphologicalProcessor` | 열림, 닫힘, 고립점 제거 |
-| `SliceInterpolator` | 수동 세그멘테이션 간 갭 채우기 |
-| `CenterlineTracer` | 혈관 중심선 추출 |
-| `LevelTracingTool` | 특정 강도 레벨의 등고선 추적 |
-| `HollowTool` | 세그멘트된 구조물 내부 비우기 |
-| `MaskSmoother` | 라벨 맵에 가우시안 스무딩 적용 |
-| `PhaseTracker` | 심장 위상 간 마스크 전파 |
-| `SegmentationCommand` | 실행 취소/다시 실행 프레임워크 (Command 패턴) |
-| `SnapshotCommand` | RLE 압축 실행 취소 히스토리 |
-| `LabelMapOverlay` | 세그멘테이션 오버레이 시각화 |
-
-### Measurement Service
+### Segmentation Service (`segmentation_service` — 19 `.cpp` 유닛)
 
 | 컴포넌트 | 설명 |
 |---------|------|
-| `LinearMeasurementTool` | 거리 및 각도 측정 |
-| `AreaMeasurementTool` | 원형, 타원형, 자유형 ROI 면적 |
-| `VolumeCalculator` | 세그멘트된 영역 체적 (mm3, cm3, mL) |
-| `ROIStatistics` | Mean, StdDev, Min/Max, 히스토그램 |
-| `ShapeAnalyzer` | 표면적, 구형도, 질량 중심 |
+| `ThresholdSegmenter` | Otsu 자동 및 수동 임계값 세그멘테이션 |
+| `RegionGrowingSegmenter` | Confidence-connected 및 근접 영역 성장 |
+| `LevelSetSegmenter` | Geodesic active contour (GAC) 및 형상 검출 레벨 셋 |
+| `WatershedSegmenter` | 형태학적 워터셰드 세그멘테이션 |
+| `ManualSegmentationController` | 브러시, 지우개, 다각형 채우기, 자유형 편집 컨트롤러 |
+| `LabelManager` | 다중 라벨 팔레트, 이름, 가시성 및 투명도 관리 |
+| `LabelMapOverlay` | 2D 슬라이스용 RGBA 라벨 맵 합성 |
+| `MprSegmentationRenderer` | MPR 평면 세그멘테이션 마스크 블렌딩 |
+| `MorphologicalProcessor` | 이진/라벨 열림, 닫힘, 침식, 팽창, 고립점 제거 |
+| `MaskBooleanOperations` | 라벨 마스크 간 합집합, 교집합, 차집합 연산 |
+| `SliceInterpolator` | 건너뛴 슬라이스 간 형태학적 등고선 보간 |
+| `CenterlineTracer` | 이진 마스크로부터 혈관 중심선 추적 |
+| `LevelTracingTool` | 등강도(iso-intensity) 등고선 스냅 도구 |
+| `HollowTool` | 솔리드 마스크에서 중공 껍질(hollow shell) 생성 |
+| `MaskSmoother` | 라벨 맵 가우시안 스무딩 |
+| `PhaseTracker` | 심장 위상 간 시간적 마스크 전파 |
+| `SegmentationCommand` | Command 패턴 기반 실행 취소/다시 실행 스택 |
+| `BrushStrokeCommand` / `SnapshotCommand` | 세밀한 브러시 단위 취소 및 RLE 압축 전체 마스크 스냅샷 |
 
-### Preprocessing Service
-
-| 컴포넌트 | 설명 |
-|---------|------|
-| `GaussianSmoother` | 가우시안 블러를 통한 노이즈 저감 |
-| `AnisotropicDiffusionFilter` | 에지 보존 스무딩 |
-| `N4BiasCorrector` | MRI B1 바이어스 필드 보정 (FFTW 필요) |
-| `IsotropicResampler` | 복셀 간격 정규화 |
-| `HistogramEqualizer` | 대비 향상 |
-
-### PACS Service
-
-kcenon pacs_system 라이브러리 기반의 DICOM 네트워크 운영.
-
-| 컴포넌트 | 설명 |
-|---------|------|
-| `DicomEchoScu` | C-ECHO 검증 |
-| `DicomFindScu` | C-FIND 쿼리 (patient/study/series/image) |
-| `DicomMoveScu` | C-MOVE 이미지 검색 |
-| `DicomStoreScp` | C-STORE SCP 서버 (이미지 수신) |
-| `PacsConfigManager` | 서버 설정 영속화 (QSettings) |
-
-### Export Service
+### Measurement Service (`measurement_service` — 5 `.cpp` 유닛)
 
 | 컴포넌트 | 설명 |
 |---------|------|
-| `DataExporter` | 메타데이터 포함 NRRD 이미지 내보내기 |
-| `MeshExporter` | STL (바이너리/ASCII), OBJ, PLY 메시 내보내기 |
-| `ReportGenerator` | PDF/HTML 의료 보고서 |
-| `MeasurementSerializer` | JSON/CSV 측정 데이터 |
-| `DicomSRWriter` | DICOM Structured Report 생성 |
-| `EnsightExporter` | CFD 도구용 Ensight Gold 포맷 |
-| `MatlabExporter` | MATLAB v5 .mat 파일 포맷 |
-| `VideoExporter` | OGG Theora 비디오 생성 |
+| `LinearMeasurementTool` | 거리, 폴리라인, 각도 및 Cobb 각도 계측 |
+| `AreaMeasurementTool` | 원형, 타원형, 다각형, 자유형 ROI 면적 계산 |
+| `VolumeCalculator` | `vtkFlyingEdges3D` / 복셀 카운팅 기반 세그멘트 영역 체적 계산 (`mm3`, `cm3`, `mL`) |
+| `ROIStatistics` | Mean, StdDev, Min/Max, 왜도, 첨도 및 HU 히스토그램 |
+| `ShapeAnalyzer` | 표면적, 구형도, 편평도 및 질량 중심 |
 
-### Flow Service
-
-벤더별 파싱을 포함한 4D Flow MRI 분석.
+### Preprocessing Service (`preprocessing_service` — 5 `.cpp` 유닛)
 
 | 컴포넌트 | 설명 |
 |---------|------|
-| `FlowDicomParser` | 4D Flow 시리즈 감지 및 구성 |
-| `VelocityFieldAssembler` | 속도 인코딩 컴포넌트로부터 벡터 필드 생성 |
-| `PhaseCorrector` | 앨리어싱 해제 및 와전류 보정 |
-| `TemporalNavigator` | 4D 시퀀스의 위상/프레임 탐색 |
-| `FlowVisualizer` | 유선, 경로선, 글리프 렌더링 |
-| `FlowQuantifier` | 유량, 속도 곡선, 압력 구배 |
-| `VesselAnalyzer` | WSS, OSI, 난류 운동 에너지(TKE) |
+| `GaussianSmoother` | 3D 이산 가우시안 노이즈 저감 |
+| `AnisotropicDiffusionFilter` | 에지 보존 곡률 비등방성 확산 필터 |
+| `N4BiasCorrector` | MRI B1 바이어스 필드 보정 |
+| `IsotropicResampler` | Windowed Sinc / B-spline / 선형 등방성 복셀 리샘플링 |
+| `HistogramEqualizer` | 적응형 CLAHE / 히스토그램 대비 향상 |
 
-**벤더별 파서** (Strategy 패턴):
-- `SiemensFlowParser`: Siemens VENC 추출
-- `PhilipsFlowParser`: Philips VENC 추출
-- `GEFlowParser`: GE VENC 추출
-
-### Enhanced DICOM Service
-
-GDCM을 사용한 Multi-frame Enhanced DICOM IOD 파싱.
+### PACS Service (`pacs_service` — 9 `.cpp` 유닛)
 
 | 컴포넌트 | 설명 |
 |---------|------|
-| `EnhancedDicomParser` | Multi-frame IOD 감지 및 파싱 |
-| `FunctionalGroupParser` | 공유 및 프레임별 메타데이터 추출 |
-| `FrameExtractor` | 픽셀 데이터로부터 개별 프레임 추출 |
-| `DimensionIndexSorter` | 공간/시간 차원별 프레임 정렬 |
-| `SeriesClassifier` | Single-frame vs multi-frame 분류 |
+| `DicomEchoScu` / `DicomFindScu` / `DicomMoveScu` | `pacs_system` 기반 C-ECHO, C-FIND, C-MOVE DIMSE 연산 |
+| `DicomStoreScp` | 수신 DICOM 어소시에이션용 C-STORE SCP 서버 |
+| `DicomwebService` | WADO-RS, STOW-RS, QIDO-RS HTTP/DICOMweb 게이트웨이 |
+| `PacsConfigManager` | `nlohmann::json` 기반 JSON 서버 설정 영속화 |
+| `QueryCacheManager` | 반복 PACS 조회용 쿼리 결과 캐싱 |
+| `StorageCommitmentService` | N-ACTION / N-EVENT-REPORT 스토리지 커밋먼트 워크플로우 |
+| `AuditService` | HIPAA/ATNA 감사 이벤트 발행 (`include/services/audit_service.hpp`, `src/services/pacs/audit_service.cpp`) |
 
-### Cardiac Service
+### Export, Flow, Enhanced DICOM, Cardiac, Auth, Store, Config, Coordinate 서비스
 
-| 컴포넌트 | 설명 |
-|---------|------|
-| `CardiacPhaseDetector` | ECG 게이트 위상 분리 |
-| `CalciumScorer` | Agatston, 체적, 질량 칼슘 스코어링 |
-| `CoronaryCenterlineExtractor` | 혈관 중심선 추적 |
-| `CurvedPlanarReformatter` | 곡면 평면 재구성(CPR) |
-| `CineOrganizer` | Cine 시퀀스 구성 (SA, 2CH, 3CH, 4CH) |
-
-### Coordinate Service
-
-| 컴포넌트 | 설명 |
-|---------|------|
-| `MPRCoordinateTransformer` | 크로스헤어 동기화를 포함한 통합 좌표계 |
+- **Export Service (`export_service` — 8 `.cpp`)**: `DataExporter` (NRRD), `MeshExporter` (`vtkFlyingEdges3D` 기반 STL, OBJ, PLY), `ReportGenerator` (PDF/HTML), `MeasurementSerializer` (JSON/CSV), `DicomSRWriter`, `EnsightExporter`, `MatlabExporter`, `VideoExporter`.
+- **Flow Service (`flow_service` — 10 `.cpp`)**: `FlowDicomParser`, `VelocityFieldAssembler`, `PhaseCorrector`, `TemporalNavigator` (`PhaseCache`), `FlowVisualizer`, `FlowQuantifier`, `VesselAnalyzer` 및 Strategy 패턴 벤더 파서 (`SiemensFlowParser`, `PhilipsFlowParser`, `GEFlowParser`).
+- **Enhanced DICOM Service (`enhanced_dicom_service` — 5 `.cpp`)**: `EnhancedDicomParser`, `FunctionalGroupParser`, `FrameExtractor`, `DimensionIndexSorter`, `SeriesClassifier`.
+- **Cardiac Service (`cardiac_service` — 5 `.cpp`)**: `CardiacPhaseDetector`, `CalciumScorer`, `CoronaryCenterlineExtractor`, `CurvedPlanarReformatter`, `CineOrganizer`.
+- **Coordinate Service (`coordinate_service` — 1 `.cpp`)**: `MPRCoordinateTransformer` (3면 크로스헤어 동기화 및 월드/복셀 좌표 변환).
+- **Auth (`auth_service` — 4 `.cpp`), Store (`store_service` — 3 `.cpp`), Config (`config_service` — 1 `.cpp`)**: `AuthProviderFactory`, `LdapAuthProvider`, `OidcAuthProvider` (RS256 JWKS), `RbacChecker`, `InMemorySessionStore`, `RedisSessionStore`, `PostgresAuditSink`, `DeploymentConfig`.
 
 ---
 
-## UI 레이어
+## 웹 클라이언트 및 서버 API 레이어
 
-### 컴포넌트 계층 구조
+### 헤드리스 서버 REST & WebSocket API (`server/`)
 
-```
-MainWindow
-├── Central Widget
-│   ├── ViewportWidget (1x1 또는 2x2 레이아웃)
-│   │   ├── MPRViewWidget (Axial / Coronal / Sagittal)
-│   │   ├── DRViewer (2D DR/CR 뷰잉)
-│   │   └── Display3DController (볼륨 렌더 컨트롤)
-│   └── ViewportLayoutManager (레이아웃 전환)
-│
-├── Dock Panels
-│   ├── PatientBrowser (시리즈 목록, 분류 정보)
-│   ├── ToolsPanel (측정 및 세그멘테이션 도구)
-│   ├── SegmentationPanel (라벨 관리, 브러시 컨트롤)
-│   ├── StatisticsPanel (ROI 통계 표시)
-│   ├── OverlayControlPanel (세그멘테이션 표시/투명도)
-│   ├── FlowToolPanel (4D Flow 컨트롤)
-│   ├── ReportPanel (보고서 생성)
-│   └── WorkflowPanel (S/P 모드, 위상 슬라이더)
-│
-├── Dialogs
-│   ├── SettingsDialog (로그 레벨, UI 환경설정)
-│   ├── PacsConfigDialog (PACS 서버 설정)
-│   ├── QuantificationWindow (Flow/심장 계측)
-│   ├── VideoExportDialog (비디오 내보내기 파라미터)
-│   └── MaskWizard (다단계 세그멘테이션 마법사)
-│
-└── Widgets
-    ├── PhaseSliderWidget (심장 위상 / 시간 프레임)
-    ├── SPModeToggle (Single/Phase 모드 전환)
-    ├── FlowGraphWidget (시계열 차트, QPainter)
-    └── WorkflowTabBar (탭 기반 워크플로우 탐색)
-```
+`server/src/main.cpp`는 Crow `v1.3.5` 및 standalone Asio `asio-1-30-2` 기반의 `ApiServer`를 구동하며 11개 도메인 라우트 모듈을 등록합니다:
 
-### 주요 UI 패턴
+- `/api/v1/health` (`health_routes`): Liveness, readiness 및 버전(`0.3.0`) 응답
+- `/api/v1/auth` (`auth_routes`): 쿠키/JWT + CSRF 인증, LDAP/OIDC 로그인, 토큰 갱신
+- `/api/v1/sessions` (`session_routes`): 렌더 세션 생성, 기능 협상 및 종료
+- `/api/v1/studies` (`study_routes`): 로컬/업로드 DICOM 스터디 스캔 및 시리즈 조회
+- `/api/v1/pacs` (`pacs_routes`): C-ECHO, C-FIND, C-MOVE, SCP 상태 및 서버 프로파일 관리
+- `/api/v1/render` (`render_routes`): 볼륨 렌더링 프리셋, MPR 슬라이싱, 경사 리슬라이싱, Transfer Function 제어
+- `/api/v1/segmentation` (`segmentation_routes`): 자동/수동 세그멘테이션, 라벨 편집, 형태학 연산, 취소/재실행
+- `/api/v1/measurements` (`measurement_routes`): 거리, 각도, ROI 면적/통계, 체적, 형상 분석
+- `/api/v1/flow` (`flow_routes`): 4D Flow 조립, VENC 언래핑, 유선 파라미터, WSS/OSI/TKE 정량 분석
+- `/api/v1/cardiac` (`cardiac_routes`): 관상동맥 중심선/CPR, 칼슘 점수, Cine 위상 제어
+- `/api/v1/export` (`export_routes`): 메시(STL/OBJ/PLY), NRRD, EnSight, MATLAB, DICOM SR, CSV/JSON, PDF/HTML, 비디오 다운로드
+- `ws://<host>:<ws-port>/ws/render/<sessionId>`: WebSocket v2 다중화 바이너리 프레임(16바이트 빅엔디안 헤더 + JPEG/PNG/델타 타일) 및 JSON 입력·제어 메시지
 
-- **Pimpl**: 모든 주요 UI 클래스가 ABI 안정성을 위해 포인터-구현체 패턴 사용
-- **Dock Widgets**: 패널들이 Qt 도크 위젯으로 유연한 레이아웃 가능
-- **Signal/Slot**: 컴포넌트 간 통신에 Qt signal/slot 메커니즘 사용
-- **MVC 분리**: 컨트롤러(예: `MaskWizardController`, `Display3DController`)가 로직과 뷰를 분리
+### 브라우저 웹 클라이언트 계층 (`client/`)
+
+React `18.3.1` + TypeScript `5.5.3` + Vite `8.4.2`는 `httpClient`(httpOnly 쿠키 + CSRF 토큰 주입), TanStack Query(`@tanstack/react-query ^5.56.2`), `wsManager`(바이너리 WebSocket v2 디코더)를 통해 `server/`와 통신하며 9개 Zustand(`^4.5.4`) 스토어(`authStore`, `flowStore`, `measurementStore`, `pacsStore`, `segmentationStore`, `sessionStore`, `studyStore`, `uiStore`, `viewportStore`)로 상태를 관리합니다.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/react-client-hierarchy-dark.svg">
+  <img src="assets/diagrams/react-client-hierarchy.svg" alt="dicom_viewer React 웹 클라이언트 컴포넌트 계층 구조">
+</picture>
 
 ---
 
 ## 데이터 흐름
 
-### DICOM 파일에서 렌더링까지
+### 영상 처리, 4D Flow, 심장 및 내보내기 파이프라인
 
-```
-1. 파일 로딩
-   DICOM 파일 --> DicomLoader.scanDirectory()
-   --> SliceInfo[] (슬라이스별 메타데이터)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/data-flow-pipelines-dark.svg">
+  <img src="assets/diagrams/data-flow-pipelines.svg" alt="dicom_viewer 데이터 흐름 파이프라인">
+</picture>
 
-2. 시리즈 조립
-   SliceInfo[] --> SeriesBuilder.buildVolume()
-   --> itk::Image<short, 3> (정렬된 3D 볼륨)
-
-3. Enhanced DICOM (multi-frame인 경우)
-   Multi-frame 파일 --> EnhancedDicomParser
-   --> FrameExtractor --> 프레임별 볼륨
-
-4. 전처리 (선택)
-   itk::Image --> GaussianSmoother / N4BiasCorrector
-   --> 필터링된 itk::Image
-
-5. 포맷 변환
-   itk::Image --> ImageConverter --> vtkImageData
-
-6. 볼륨 렌더링
-   vtkImageData --> VolumeRenderer
-   --> TransferFunction --> VTK 렌더 파이프라인
-
-7. MPR 뷰
-   vtkImageData --> MPRRenderer (3개 평면)
-   --> MPRCoordinateTransformer (크로스헤어 동기화)
-```
-
-### 4D Flow 파이프라인
-
-```
-DICOM 파일 --> FlowDicomParser --> VendorParser (Siemens/Philips/GE)
---> PhaseCorrector --> VelocityFieldAssembler
---> FlowVisualizer (유선) + FlowQuantifier (계측)
---> VesselAnalyzer (WSS, OSI, TKE)
-```
-
-### 심장 파이프라인
-
-```
-Enhanced CT --> CardiacPhaseDetector --> 위상별 볼륨
---> CalciumScorer (Agatston 점수)
---> CoronaryCenterlineExtractor --> CurvedPlanarReformatter (CPR)
-```
-
-### 내보내기 파이프라인
-
-```
-볼륨/메시/측정값 --> DataExporter
---> NRRD, STL, OBJ, PLY, PDF, HTML, JSON, CSV,
-    DICOM SR, Ensight, MATLAB .mat, OGG 비디오
-```
+1. **DICOM 수집 및 조립**: `DicomLoader`가 시리즈를 스캔하고 다중 프레임 IOD는 `EnhancedDicomParser`(`FrameExtractor`, `DimensionIndexSorter`)에 위임하며, `SeriesBuilder`가 `itk::Image<short, 3>` 볼륨을 생성합니다.
+2. **전처리 및 변환**: 선택적 ITK 필터(`GaussianSmoother`, `AnisotropicDiffusionFilter`, `N4BiasCorrector`, `IsotropicResampler`, `HistogramEqualizer`) 결과를 `ImageConverter`가 `vtkImageData`로 변환합니다.
+3. **오프스크린 렌더링 및 스트리밍**: `RenderSession`이 `OffscreenRenderContext` 내에서 `VolumeRenderer`, `MPRRenderer`, `SurfaceRenderer`(`vtkFlyingEdges3D`), `LabelMapOverlay`를 업데이트하고, `DirtyRegionTracker`와 `FrameEncoder`가 인코딩한 프레임을 `WebSocketFrameStreamer`가 `RemoteViewport`의 `<canvas>`로 전송합니다.
+4. **4D Flow 및 심장 파이프라인**: 벤더 파서(`SiemensFlowParser`, `PhilipsFlowParser`, `GEFlowParser`)가 VENC와 위상 영상을 추출해 `PhaseCorrector` -> `VelocityFieldAssembler` -> `FlowVisualizer` / `FlowQuantifier` / `VesselAnalyzer`로 전달하며, 심장 CT/MR은 `CardiacPhaseDetector`, `CalciumScorer`, `CoronaryCenterlineExtractor`, `CurvedPlanarReformatter`로 처리합니다.
+5. **내보내기 파이프라인**: 볼륨, 표면(`vtkFlyingEdges3D`), 통계 및 혈류역학 데이터를 NRRD, STL, OBJ, PLY, PDF/HTML, JSON/CSV, DICOM SR, EnSight Gold, MATLAB `.mat`, OGG 비디오로 내보냅니다.
 
 ---
 
 ## 설계 원칙
 
-### 1. Pimpl (Pointer to Implementation)
-
-모든 주요 클래스가 구현 세부사항 은닉, 컴파일 시간 단축, ABI 안정성을 위해 Pimpl 패턴을 사용합니다.
-
-```cpp
-class VolumeRenderer {
-public:
-    VolumeRenderer();
-    ~VolumeRenderer();
-    VolumeRenderer(VolumeRenderer&&) noexcept;
-    VolumeRenderer& operator=(VolumeRenderer&&) noexcept;
-    // 공개 API ...
-private:
-    struct Impl;
-    std::unique_ptr<Impl> impl_;
-};
-```
-
-### 2. std::expected 오류 처리 (C++23)
-
-서비스 메서드가 명시적이고 예외 없는 오류 전파를 위해 `std::expected<T, std::string>`을 반환합니다.
-
-### 3. Strategy 패턴
-
-벤더별 로직(예: Flow DICOM 파싱)이 공통 인터페이스(`IVendorFlowParser`)와 벤더별 구현체를 가진 Strategy 패턴을 사용합니다.
-
-### 4. Command 패턴
-
-세그멘테이션 실행 취소/다시 실행이 Command 패턴을 사용합니다. `SnapshotCommand`는 메모리 효율적인 실행 취소 히스토리를 위해 RLE 압축된 라벨 맵을 저장합니다.
-
-### 5. 서비스 레이어 격리
-
-각 서비스는 자체 소스 및 헤더 디렉토리를 가진 별도의 CMake 정적 라이브러리입니다. 서비스들은 내부 구현 세부사항이 아닌 잘 정의된 인터페이스를 통해 통신합니다.
+1. **Pimpl (Pointer to Implementation)**: 모든 주요 서비스 클래스가 VTK/ITK/GDCM 헤더 의존성을 `struct Impl` 뒤로 은닉해 빠른 증분 빌드와 ABI 안정성을 확보합니다.
+2. **C++23 `std::expected` 오류 처리**: 서비스 연산이 모듈 경계 간 예외를 던지는 대신 `std::expected<T, std::string>`(또는 도메인 오류 구조체)을 반환합니다.
+3. **Strategy 패턴**: 벤더별 4D Flow DICOM 파서가 공통 인터페이스 `IVendorFlowParser`를 구현하여 제조사 확장을 단순화합니다.
+4. **Command 패턴**: `SegmentationCommand`, `BrushStrokeCommand`, `SnapshotCommand`가 RLE 압축 기반 실행 취소/다시 실행 히스토리를 제공합니다.
+5. **서비스 레이어 격리**: 각 도메인이 독립적인 CMake 정적 라이브러리(`render_service`, `segmentation_service` 등)로 빌드되어 `dicom_viewer` 서버와 테스트 타깃이 깔끔하게 링크합니다.
 
 ---
 
@@ -472,58 +307,49 @@ private:
 
 | 라이브러리 | 버전 | 용도 |
 |-----------|------|------|
-| Crow + standalone Asio | FetchContent | 헤드리스 HTTP REST + WebSocket 서버 API (`CROW_ENABLE_SSL=OFF`, 리버스 프록시에서 TLS 종단) |
-| React + TypeScript + Vite | 18 / 5.5 / 8.4 | `client/` 브라우저 웹 클라이언트 |
-| VTK | 9.3+ | 3D 시각화 및 오프스크린 볼륨 렌더링 |
-| ITK | 5.4+ | 의료 영상 처리 및 DICOM I/O |
-| GDCM | - | 저수준 DICOM 태그 파싱 (Enhanced DICOM) |
-| FFTW3 | - | N4 바이어스 필드 보정용 FFT |
-| OpenSSL | 3.x | TLS / 암호화 연산 및 JWKS/JWT 지원 |
-| jwt-cpp | - | JWT 토큰 검증 및 OIDC RS256/JWKS 지원 |
-| libcurl | - | `OidcAuthProvider` HTTPS JWKS 조회 (선택) |
-| hiredis / libpq | - | Redis 세션 저장소 및 PostgreSQL HIPAA 감사 싱크 (선택) |
-| spdlog | - | 고성능 로깅 |
-| fmt | - | 문자열 포매팅 |
-| nlohmann_json | - | JSON 직렬화 |
-| zlib | - | 압축 (프로젝트 파일) |
-| Google Test | - | 테스트 프레임워크 |
+| Crow + standalone Asio | `v1.3.5` / `asio-1-30-2` | 헤드리스 HTTP REST + WebSocket v2 서버 (`CROW_ENABLE_SSL=OFF`; 리버스 프록시에서 TLS 종단) |
+| React + TypeScript + Vite | `18.3.1` / `5.5.3` / `8.4.2` | `client/` 브라우저 웹 클라이언트 |
+| VTK | `9.3+` | 오프스크린 3D 볼륨 렌더링, `vtkFlyingEdges3D` 표면 추출, MPR |
+| ITK | `5.4+` | 의료 영상 처리, 세그멘테이션, 정합 및 DICOM I/O |
+| GDCM | 시스템 / vcpkg | 저수준 DICOM 태그 파싱 및 Enhanced DICOM |
+| FFTW3 | 시스템 / vcpkg | 영상 필터링 및 N4 바이어스 보정용 FFT 가속 |
+| OpenSSL | `3.x` (`3.4.1` 오버라이드) | 암호화 연산, TLS 지원 및 JWT/JWKS 검증 |
+| jwt-cpp | 시스템 / vcpkg | JWT 액세스/리프레시 토큰 서명 및 OIDC RS256 검증 |
+| libcurl / libldap | 선택 | HTTPS JWKS 조회(`OidcAuthProvider`) 및 LDAP 바인드(`LdapAuthProvider`) |
+| hiredis / libpq | 선택 | Redis 세션 저장(`RedisSessionStore`) 및 PostgreSQL 감사 싱크(`PostgresAuditSink`) |
+| spdlog / fmt / nlohmann_json / zlib | 시스템 / vcpkg | 구조화된 로깅, 포매팅, JSON 영속화 및 `.flo` ZIP 압축 |
+| Google Test / Benchmark | 시스템 / vcpkg | 유닛, 통합 및 벤치마크 테스트 스위트 |
 
-### kcenon 에코시스템
+### kcenon 에코시스템 통합
 
-| 라이브러리 | 용도 |
-|-----------|------|
-| pacs_system | DICOM 네트워크 운영 (SCU/SCP) |
-| thread_system | 스레드 풀 및 작업 스케줄링 |
-| logger_system | 구조화된 로깅 인프라 |
-| common_system | 공유 인터페이스 (IExecutor, Result<T>) |
+`dicom_viewer`는 kcenon 에코시스템 Tier 5에 위치하며 [pacs_system](https://github.com/kcenon/pacs_system) 및 기반 런타임 라이브러리(`common_system`, `thread_system`, `logger_system`, `container_system`, `network_system`) 위에서 동작합니다.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/ecosystem-self-dark.svg">
+  <img src="assets/diagrams/ecosystem-self.svg" alt="dicom_viewer의 kcenon 에코시스템 의존성 토폴로지">
+</picture>
 
 ---
 
 ## 성능 목표
 
+측정된 기준선은 [성능 기준선](performance/BASELINE.kr.md) 및 [벤치마크](BENCHMARKS.kr.md)를 참조하세요.
+
 | 지표 | 목표 | 조건 |
 |------|------|------|
-| CT 시리즈 로딩 | <= 3초 | 512 x 512 x 300 볼륨 |
-| 볼륨 렌더링 | >= 30 FPS | 인터랙티브 회전/줌 |
-| MPR 슬라이스 전환 | <= 100ms | 마우스 휠 스크롤 |
-| 메모리 사용량 | <= 2 GB | 1 GB 볼륨 하나 로드 시 |
-| 애플리케이션 시작 | <= 5초 | 콜드 스타트 |
+| CT 시리즈 로딩 | <= 3초 | `512 x 512 x 300` 볼륨 |
+| 볼륨 렌더링 | >= 30 FPS | 오프스크린 WebSocket v2 인터랙티브 회전/줌 |
+| MPR 슬라이스 전환 | <= 100 ms | 인터랙티브 슬라이스 탐색 |
+| 메모리 사용량 | <= 2 GB | 1 GB 단일 볼륨 로드 시 |
+| 서버 시작 시간 | <= 5초 | 헤드리스 서버 콜드 스타트 |
 
 ---
 
 ## 테스트 인프라
 
-**3071개 이상의 테스트**가 유닛, 통합, 벤치마크 카테고리에 걸쳐 존재합니다.
-
-| 카테고리 | 수량 | 예시 |
+| 카테고리 | 범위 | 예시 |
 |---------|------|------|
-| 유닛 | 80+ 실행 파일 | 각 서비스 모듈마다 전용 테스트 |
-| 통합 | 4개 실행 파일 | Flow 파이프라인, 심장 파이프라인, 시리즈 로딩 |
-| 벤치마크 | 2개 실행 파일 | 성능 및 렌더링 벤치마크 |
-
-모든 테스트는 CTest 통합을 위해 `gtest_discover_tests`와 함께 Google Test를 사용합니다.
-
----
-
-**날짜**: 2026-02-23
-**버전**: 0.7.0-pre
+| 유닛 테스트 | `106`개 테스트 소스 파일 (`tests/unit/`) | 렌더 세션, WebSocket 스트리머, 세그멘테이션, PACS, Flow, 심장, Enhanced DICOM |
+| 통합 테스트 | `7`개 테스트 소스 파일 (`tests/integration/`) | Flow 파이프라인, 심장 파이프라인, 시리즈 로딩, 슬라이스 정렬, Redis, PostgreSQL, WebSocket 다중화 |
+| 퍼징 타깃 | `3`개 libFuzzer 하네스 (`fuzz/`) | ZIP 아카이브, NRRD 직렬화, Enhanced DICOM 파서 |
+| 벤치마크 | `benchmarks/` | 시리즈 로딩, 렌더링 처리량 및 WS 프레임 지연 시간 벤치마크 |

@@ -1,3 +1,13 @@
+---
+doc_id: "DCV-GUID-008"
+doc_title: "VTK 개요 및 아키텍처"
+doc_version: "0.3.0"
+doc_date: "2026-12-21"
+doc_status: "Released"
+project: "dicom_viewer"
+category: "GUID"
+---
+
 # VTK (Visualization Toolkit) 개요 및 아키텍처
 
 > **아키텍처 변경 안내 (PR #542):** `dicom_viewer`는 초기 기획된 Qt6 데스크톱 UI에서 **헤드리스 C++ 렌더링 서버**(`server/`, Crow REST + WebSocket)와 **React 18 / TypeScript / Vite 웹 클라이언트**(`client/`) 구조로 전환되었습니다. Qt6는 더 이상 빌드 의존성이 아니며, 아래 문서의 Qt6 서술은 과거 참고 자료로 보존됩니다. 현행 구조는 [docs/ARCHITECTURE.kr.md](../ARCHITECTURE.kr.md)를 참조하세요.
@@ -40,7 +50,7 @@
 |------|------|
 | **3D 렌더링** | OpenGL 기반 고품질 렌더링 |
 | **볼륨 렌더링** | Ray Casting, GPU 가속 |
-| **표면 렌더링** | Marching Cubes, Isosurface |
+| **표면 렌더링** | `vtkFlyingEdges3D`, Isosurface |
 | **상호작용 위젯** | 3D 조작을 위한 위젯 라이브러리 |
 | **다중 플랫폼** | Windows, Linux, macOS, 웹(WebAssembly) |
 
@@ -105,7 +115,7 @@ vtkObjectBase
 │   │   │   ├── vtkDICOMImageReader   // DICOM 읽기
 │   │   │   └── vtkImageGaussianSmooth
 │   │   ├── vtkPolyDataAlgorithm      // 폴리곤 처리
-│   │   │   ├── vtkMarchingCubes      // 등표면 추출
+│   │   │   ├── vtkFlyingEdges3D      // 병렬 등표면 추출
 │   │   │   └── vtkContourFilter
 │   │   └── vtkVolumeMapper           // 볼륨 렌더링
 │   │
@@ -274,25 +284,25 @@ interactor->Start();
 
 ## 4. 표면 렌더링 (Surface Rendering)
 
-### 4.1 Marching Cubes 알고리즘
+### 4.1 `vtkFlyingEdges3D` 등표면 추출
 
-등표면(Isosurface) 추출을 위한 가장 널리 사용되는 알고리즘:
+`dicom_viewer`(`SurfaceRenderer`, `MeshExporter`, `VolumeCalculator`)에서 구조화 격자 등표면 추출에 사용하는 병렬 알고리즘:
 
 ```cpp
-#include <vtkMarchingCubes.h>
+#include <vtkFlyingEdges3D.h>
 #include <vtkPolyDataMapper.h>
 #include <vtkActor.h>
 
-// Marching Cubes로 등표면 추출
-auto marchingCubes = vtkSmartPointer<vtkMarchingCubes>::New();
-marchingCubes->SetInputConnection(reader->GetOutputPort());
-marchingCubes->SetValue(0, 400);  // CT에서 뼈 임계값 (HU)
-marchingCubes->ComputeNormalsOn();
-marchingCubes->ComputeGradientsOff();
+// vtkFlyingEdges3D로 등표면 추출 (모든 축 차원 >= 2 필요)
+auto flyingEdges = vtkSmartPointer<vtkFlyingEdges3D>::New();
+flyingEdges->SetInputConnection(reader->GetOutputPort());
+flyingEdges->SetValue(0, 400);  // CT에서 뼈 임계값 (HU)
+flyingEdges->ComputeNormalsOn();
+flyingEdges->ComputeGradientsOff();
 
 // 스무딩 (선택적)
 auto smoother = vtkSmartPointer<vtkSmoothPolyDataFilter>::New();
-smoother->SetInputConnection(marchingCubes->GetOutputPort());
+smoother->SetInputConnection(flyingEdges->GetOutputPort());
 smoother->SetNumberOfIterations(50);
 smoother->SetRelaxationFactor(0.1);
 
@@ -511,40 +521,30 @@ std::string studyDate = meta->Get(DC::StudyDate).AsString();
 
 ---
 
-## 8. Qt 통합
+## 8. 오프스크린 렌더링 통합
 
-### 8.1 QVTKOpenGLNativeWidget
+### 8.1 헤드리스 `vtkRenderWindow` (`OffscreenRenderContext`)
 
 ```cpp
-#include <QVTKOpenGLNativeWidget.h>
-#include <vtkGenericOpenGLRenderWindow.h>
+#include <vtkRenderWindow.h>
+#include <vtkRenderer.h>
+#include <vtkWindowToImageFilter.h>
 
-class DicomViewer : public QMainWindow
+class HeadlessViewerContext
 {
-    Q_OBJECT
 public:
-    DicomViewer(QWidget* parent = nullptr)
+    void initialize(int width, int height)
     {
-        // Qt 위젯 설정
-        m_vtkWidget = new QVTKOpenGLNativeWidget(this);
-        setCentralWidget(m_vtkWidget);
+        m_renderWindow = vtkSmartPointer<vtkRenderWindow>::New();
+        m_renderWindow->SetOffScreenRendering(true);  // macOS Metal, Linux EGL/OSMesa
+        m_renderWindow->SetSize(width, height);
 
-        // VTK 렌더 윈도우
-        auto renderWindow = vtkSmartPointer<vtkGenericOpenGLRenderWindow>::New();
-        m_vtkWidget->setRenderWindow(renderWindow);
-
-        // 렌더러 추가
         m_renderer = vtkSmartPointer<vtkRenderer>::New();
-        renderWindow->AddRenderer(m_renderer);
-
-        // 인터랙터 설정
-        auto interactor = m_vtkWidget->interactor();
-        auto style = vtkSmartPointer<vtkInteractorStyleTrackballCamera>::New();
-        interactor->SetInteractorStyle(style);
+        m_renderWindow->AddRenderer(m_renderer);
     }
 
 private:
-    QVTKOpenGLNativeWidget* m_vtkWidget;
+    vtkSmartPointer<vtkRenderWindow> m_renderWindow;
     vtkSmartPointer<vtkRenderer> m_renderer;
 };
 ```
@@ -552,22 +552,19 @@ private:
 ### 8.2 CMake 설정
 
 ```cmake
-find_package(Qt6 REQUIRED COMPONENTS Widgets OpenGLWidgets)
 find_package(VTK REQUIRED COMPONENTS
     CommonCore
     CommonDataModel
+    FiltersCore
     IOImage
     IOXML
     InteractionStyle
     RenderingCore
     RenderingOpenGL2
     RenderingVolumeOpenGL2
-    GUISupportQt
 )
 
 target_link_libraries(dicom_viewer PRIVATE
-    Qt6::Widgets
-    Qt6::OpenGLWidgets
     ${VTK_LIBRARIES}
 )
 
@@ -648,12 +645,9 @@ find_package(VTK REQUIRED COMPONENTS
     # Interaction
     InteractionStyle
     InteractionWidgets
-
-    # (선택) Qt 통합
-    GUISupportQt
 )
 
-add_executable(dicom_viewer main.cpp)
+add_executable(dicom_viewer server/src/main.cpp)
 target_link_libraries(dicom_viewer PRIVATE ${VTK_LIBRARIES})
 vtk_module_autoinit(TARGETS dicom_viewer MODULES ${VTK_LIBRARIES})
 ```

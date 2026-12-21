@@ -1,8 +1,18 @@
+---
+doc_id: "DCV-GUID-004"
+doc_title: "DICOM Viewer 기술 참조 문서 색인"
+doc_version: "0.3.0"
+doc_date: "2026-12-21"
+doc_status: "Released"
+project: "dicom_viewer"
+category: "GUID"
+---
+
 # DICOM Viewer Reference Documentation
 
 > **Version**: 0.3.0
-> **Last Updated**: 2026-12-14
-> **Technology Stack**: ITK, VTK, pacs_system, Crow (REST/WS), React 18 / TypeScript
+> **Last Updated**: 2026-12-21
+> **Technology Stack**: ITK 5.4+, VTK 9.3+, pacs_system, Crow v1.3.5 (REST/WS), React 18.3.1 / TypeScript 5.5.3
 
 ## Overview
 
@@ -49,7 +59,7 @@
 | 03 | [ITK-VTK Integration](03-itk-vtk-integration.kr.md) | ITK-VTK 통합 가이드 | 데이터 변환, 좌표계, 통합 파이프라인 |
 | 04 | [DICOM Pipeline](04-dicom-pipeline.kr.md) | 의료영상 처리 파이프라인 | 전처리, 분할, 정합, 측정, 표면 추출 |
 | 05 | [pacs_system Integration](05-pacs-integration.kr.md) | pacs_system 연동 | DICOM 파일 처리, 네트워크 서비스, 변환 |
-| 06 | [GUI Framework Comparison](06-gui-framework-comparison.kr.md) | 과거 C++ GUI 프레임워크 비교 분석 | 웹 클라이언트 전환(#542) 이전의 데스크톱 UI 검토 문서 |
+| 06 | [GUI Framework Comparison (보관됨)](../archive/06-gui-framework-comparison.kr.md) | 과거 C++ GUI 프레임워크 비교 분석 | 웹 클라이언트 전환(#542) 이전의 데스크톱 UI 검토 문서 |
 | 07 | [Remote Visualization](07-remote-visualization.kr.md) | 서버 사이드 렌더링 아키텍처 | VTK 스트리밍, WebSocket, 적응형 품질, 플랫폼 독립 뷰잉 |
 
 ---
@@ -96,7 +106,7 @@ volumeMapper->SetInputData(connector->GetOutput());
 | **파일 I/O** | `dicom_file` | `itk::ImageSeriesReader` | `vtkDICOMImageReader` |
 | **필터링** | - | `itk::ImageToImageFilter` | `vtkImageAlgorithm` |
 | **볼륨 렌더링** | - | - | `vtkGPUVolumeRayCastMapper` |
-| **표면 추출** | - | - | `vtkMarchingCubes` |
+| **표면 추출** | - | - | `vtkFlyingEdges3D` |
 
 ---
 
@@ -231,4 +241,4 @@ vtk_module_autoinit(TARGETS dicom_viewer MODULES ${VTK_LIBRARIES})
 
 ---
 
-*For pacs_system specific documentation, see: `/Users/dongcheolshin/Sources/pacs_system/docs/`*
+*`pacs_system` 상세 문서는 [pacs_system docs](https://github.com/kcenon/pacs_system/tree/main/docs) 또는 상위 디렉터리 `../pacs_system/docs/`를 참조하세요.*

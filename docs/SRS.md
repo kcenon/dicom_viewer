@@ -1,13 +1,23 @@
+---
+doc_id: "DCV-ARCH-005"
+doc_title: "DICOM Viewer - Software Requirements Specification (SRS)"
+doc_version: "0.3.0"
+doc_date: "2026-12-21"
+doc_status: "Accepted"
+project: "dicom_viewer"
+category: "ARCH"
+---
+
 # DICOM Viewer - Software Requirements Specification (SRS)
 
-> **Architecture Update Notice (PR #542):** `dicom_viewer` migrated from the originally planned Qt6 desktop UI to a **Headless C++ Rendering Server** (`server/`, Crow REST + WebSocket) paired with a **React 18 / TypeScript / Vite Web Client** (`client/`). Qt6 is no longer a dependency; Qt6 references below are retained for historical specification traceability. See [README.md](../README.md) and [docs/ARCHITECTURE.md](ARCHITECTURE.md) for the current architecture.
+> **Language:** **English** | [한국어](SRS.kr.md)
 
-> **Version**: 0.7.0
+> **Version**: 0.3.0
 > **Created**: 2025-12-31
-> **Last Updated**: 2026-02-20
-> **Status**: Draft (Pre-release)
+> **Last Updated**: 2026-12-21
+> **Status**: Accepted
 > **Author**: Development Team
-> **Based on**: [PRD v0.6.0](PRD.md)
+> **Based on**: [PRD v0.3.0](PRD.md)
 
 ---
 
@@ -24,6 +34,7 @@
 | 0.5.0 | 2026-02-11 | Development Team | Added SRS-FR-043~048 (4D Flow MRI), SRS-NFR-021~026; updated traceability |
 | 0.6.0 | 2026-02-12 | Development Team | Added SRS-FR-049~053 (Enhanced DICOM, Cardiac CT, Cine MRI); added SRS-NFR-027~030 |
 | 0.7.0 | 2026-02-20 | Development Team | Added SRS-FR-054 (Data Export Service), SRS-FR-055 (Advanced Segmentation Tools), SRS-FR-056 (Project Management); updated traceability matrices |
+| 0.3.0 | 2026-12-21 | Development Team | Re-aligned document version with `CMakeLists.txt` (`0.3.0`); migrated legacy desktop/C++20 specs to Headless Crow C++23 + React 18 Web Client + `vtkFlyingEdges3D` + `nlohmann::json` |
 
 ### Referenced Documents
 
@@ -35,7 +46,7 @@
 | REF-003 | ITK-VTK Integration | [reference/03-itk-vtk-integration.md](reference/03-itk-vtk-integration.md) |
 | REF-004 | DICOM Pipeline | [reference/04-dicom-pipeline.md](reference/04-dicom-pipeline.md) |
 | REF-005 | PACS Integration | [reference/05-pacs-integration.md](reference/05-pacs-integration.md) |
-| REF-006 | GUI Framework Comparison | [reference/06-gui-framework-comparison.md](reference/06-gui-framework-comparison.md) |
+| REF-006 | GUI Framework Comparison (Archived) | [archive/06-gui-framework-comparison.md](archive/06-gui-framework-comparison.md) |
 | REF-007 | Remote Visualization | [reference/07-remote-visualization.md](reference/07-remote-visualization.md) |
 
 ### Requirement ID Convention
@@ -56,7 +67,7 @@ This document is the detailed Software Requirements Specification (SRS) for the 
 
 ### 1.2 Scope
 
-DICOM Viewer is a desktop application for medical imaging (CT, MRI, DR/CR) that provides:
+DICOM Viewer is a client-server medical imaging platform (headless C++23 rendering server + React 18 / TypeScript web client) for CT, MRI, and DR/CR workflows that provides:
 - CT/MRI 3D volume rendering and MPR views
 - Region segmentation and measurement
 - 4D Flow MRI velocity field visualization and hemodynamic quantification
@@ -96,19 +107,15 @@ DICOM Viewer is a desktop application for medical imaging (CT, MRI, DR/CR) that 
 ├─────────────────────────────────────────────────────────────────────────┤
 │                                                                         │
 │   ┌─────────────────────────────────────────────────────────────────┐  │
-│   │                          UI Layer                                │  │
-│   │                                                                   │  │
-│   │    Qt6 Widgets + QVTKOpenGLNativeWidget                          │  │
-│   │    • MainWindow, ViewportManager, ToolsPanel, StatusBar          │  │
-│   │                                                                   │  │
+│   │                 Web Client Layer (`client/`)                     │  │
+│   │    React 18.3.1 + TypeScript 5.5.3 + Vite 8.4.2                 │  │
+│   │    • AppLayout, PatientBrowser, ViewportGrid / RemoteViewport   │  │
 │   └─────────────────────────────────────────────────────────────────┘  │
 │                              │                                          │
 │   ┌─────────────────────────────────────────────────────────────────┐  │
-│   │                     Controller Layer                             │  │
-│   │                                                                   │  │
-│   │    ViewerController → LoadingController, RenderingController,    │  │
-│   │                       ToolController                             │  │
-│   │                                                                   │  │
+│   │                  Server API Layer (`server/`)                    │  │
+│   │    Crow v1.3.5 + standalone Asio (REST /api/v1/* + WS v2)       │  │
+│   │    • auth / session / study / pacs / render / flow / cardiac    │  │
 │   └─────────────────────────────────────────────────────────────────┘  │
 │                              │                                          │
 │   ┌─────────────────────────────────────────────────────────────────┐  │
@@ -515,10 +522,10 @@ reslice->SetResliceAxes(coronalMatrix);
 | Source | PRD FR-004 |
 | Dependency | VTK FiltersCore |
 
-**Description**: The system shall extract isosurfaces using the Marching Cubes algorithm.
+**Description**: The system shall extract isosurfaces using `vtkFlyingEdges3D`.
 
 **Specification** (Ref: REF-002):
-- **Algorithm**: `vtkMarchingCubes` or `vtkContourFilter`
+- **Algorithm**: `vtkFlyingEdges3D` (parallel flying edges isosurface extraction)
 - **Input**: `vtkImageData` (3D volume)
 - **Output**: `vtkPolyData` (triangle mesh)
 - **Threshold**: User-specified isovalue (HU-based for CT)
@@ -844,7 +851,7 @@ for (int i = 0; i < 3; ++i) {
 |-----------|-------|
 | Priority | P1 (High) |
 | Source | PRD FR-006 |
-| Dependency | VTK Widgets, Qt |
+| Dependency | React Canvas / SVG Overlay, VTK / ITK |
 
 **Description**: The system shall provide drawing tools for manual segmentation.
 
@@ -1017,7 +1024,7 @@ double stdDev = labelStatistics->GetSigma(labelValue);
 ```
 
 **Histogram**:
-- Display histogram (Qt Charts or VTK Charts)
+- Display histogram (browser SVG/Canvas chart in web client or VTK Charts)
 - Bin count: automatic or user specified
 
 ---
@@ -1061,7 +1068,7 @@ Volume (mL) = Volume (cm³)  // 1 cm³ = 1 mL
 
 | Metric | Description | Formula |
 |--------|-------------|---------|
-| Surface Area | Surface area (mm²) | Marching Cubes → mesh area |
+| Surface Area | Surface area (mm²) | `vtkFlyingEdges3D` → mesh area |
 | Sphericity | Sphericity | (π^(1/3) × (6V)^(2/3)) / A |
 | Elongation | Elongation ratio | (major axis) / (minor axis) |
 | Centroid | Center of mass | Σ(position × intensity) / Σ(intensity) |
@@ -1081,7 +1088,7 @@ Volume (mL) = Volume (cm³)  // 1 cm³ = 1 mL
 |-----------|-------|
 | Priority | P1 (High) |
 | Source | PRD FR-012 |
-| Dependency | Qt Widgets |
+| Dependency | Web Client `MeasurementPanel` + Server `measurement_routes` |
 
 **Description**: The system shall manage all created ROIs in a list.
 
@@ -1112,7 +1119,7 @@ Volume (mL) = Volume (cm³)  // 1 cm³ = 1 mL
 |-----------|-------|
 | Priority | P2 (Medium) |
 | Source | PRD FR-013 |
-| Dependency | Qt Print Support |
+| Dependency | `export_service` (`ReportGenerator`, `DicomSRWriter`) |
 
 **Description**: The system shall generate documented reports of analysis results.
 
@@ -1126,9 +1133,9 @@ Volume (mL) = Volume (cm³)  // 1 cm³ = 1 mL
 
 | Format | Library | Features |
 |--------|---------|----------|
-| PDF | Qt PDF Writer / libharu | Print optimized |
-| CSV/Excel | Qt CSV / libxlsx | Data analysis |
-| DICOM SR | pacs_system | PACS storage |
+| PDF / HTML | `ReportGenerator` (`export_service`) | Print-ready clinical summaries |
+| JSON / CSV | `MeasurementSerializer` (`nlohmann::json`) | Data analysis |
+| DICOM SR | `DicomSRWriter` + `pacs_system` | PACS storage |
 
 ---
 
@@ -1246,7 +1253,7 @@ Volume (mL) = Volume (cm³)  // 1 cm³ = 1 mL
 |-----------|-------|
 | Priority | P1 (High) |
 | Source | PRD FR-010 |
-| Dependency | Qt Settings |
+| Dependency | `nlohmann_json`, `PacsConfigManager` |
 
 **Description**: The system shall manage PACS server connection information.
 
@@ -1257,36 +1264,35 @@ Volume (mL) = Volume (cm³)  // 1 cm³ = 1 mL
 - Port (default: 104)
 - Description (optional)
 
-**Storage**: Qt QSettings (INI or Registry)
+**Storage**: JSON configuration persisted via `PacsConfigManager` (`nlohmann::json`)
 
 ---
 
 ### 2.12 User Interface
 
-#### SRS-FR-039: Main Window Layout
+#### SRS-FR-039: Web Application Layout
 **Traces to**: PRD FR-011.1 ~ FR-011.6
 
 | Attribute | Value |
 |-----------|-------|
 | Priority | P1 (High) |
 | Source | PRD FR-011 |
-| Dependency | Qt Widgets |
+| Dependency | React 18 / TypeScript / Vite + Zustand (`client/`) |
 
-**Description**: The system shall configure the main window layout.
+**Description**: The system shall configure the browser-based clinical workspace layout.
 
 **Components**:
-- **Menu Bar**: File, Edit, View, Tools, Image, Window, Help
-- **Tool Bar**: Frequently used tool buttons
-- **Patient Browser**: Patient/Study/Series tree view (left)
-- **Main Viewport**: 2D/3D image view (center)
-- **Properties Panel**: Tool options, settings (right)
-- **Status Bar**: Status information (bottom)
+- **TopBar**: Study/PACS controls, layout presets (`1x1`, `2x2`), export, and session actions
+- **SidePanel (`PatientBrowser` / `SeriesList`)**: Patient/Study/Series navigation (left)
+- **Main Viewport (`ViewportGrid` / `RemoteViewport`)**: Offscreen 2D/3D WebSocket v2 `<canvas>` views + `MeasurementOverlay` (center)
+- **Tool Panels (`Panels`)**: Segmentation, measurement, 4D Flow, overlay, and report controls (right)
+- **StatusBar**: Active study, session ID, FPS/latency, and cursor HU telemetry (bottom)
 
 **Features**:
-- Qt Docking Widget based panel structure
-- Layout save/restore (`QSettings`)
-- Multi-monitor support (window separation)
-- Dark theme default support (Fusion style + custom palette)
+- Collapsible responsive panel layout (`SidePanel`, `ViewportGrid`)
+- Client state persistence (Zustand stores) and render session restoration (`/api/v1/sessions`)
+- Cross-platform modern browser viewport responsiveness
+- Dark clinical theme default support
 
 ---
 
@@ -1297,7 +1303,7 @@ Volume (mL) = Volume (cm³)  // 1 cm³ = 1 mL
 |-----------|-------|
 | Priority | P1 (High) |
 | Source | PRD FR-011 |
-| Dependency | Qt Shortcuts |
+| Dependency | Browser Keyboard Event Handlers (`client/`) |
 
 **Default Shortcuts**:
 
@@ -1516,11 +1522,11 @@ vtkImageData (subsampled by skipFactor=4)
 |-----------|-------|
 | Priority | P1 (High) |
 | Source | PRD FR-014 |
-| Dependency | Qt6 Timer, threading |
+| Dependency | C++ `std::chrono`, `WebSocketFrameStreamer` / React timer |
 
 **Description**: The system shall provide cardiac phase navigation with cine playback, sliding window memory management, and ECG-gated timeline display.
 
-**Specification** (Ref: REF-006):
+**Specification** (Ref: REF-007):
 
 **Sliding Window Cache**:
 - Window size: 5 phases (current ± 2)
@@ -1541,7 +1547,7 @@ vtkImageData (subsampled by skipFactor=4)
 - Cache status indicator: visual display of cached vs. uncached phases
 
 **Input**: `std::vector<VelocityPhase>` via `PhaseCache`
-**Output**: Current phase index, playback state signals (Qt signals/slots)
+**Output**: Current phase index, playback state updates (REST / WebSocket events)
 
 ### 2.14 Enhanced DICOM IOD Support
 
@@ -1829,7 +1835,7 @@ struct CineSeriesInfo {
 | Measurement | From menu click to first render |
 
 **Implementation Considerations**:
-- Asynchronous loading (QThread or std::async)
+- Asynchronous loading (`thread_system` / `std::async`)
 - Progress bar display
 - Streaming loading (when possible)
 
@@ -2017,9 +2023,10 @@ struct CineSeriesInfo {
 
 | OS | Minimum Version |
 |----|-----------------|
-| macOS | 12 (Monterey) |
-| Windows | 10 (64-bit) |
-| Ubuntu | 20.04 LTS |
+| macOS (Server) | 14 (Sonoma) |
+| Windows (Server) | 10 (64-bit) |
+| Ubuntu (Server) | 20.04 LTS |
+| Web Client | Chromium / Firefox / Safari (modern ES2020+ browsers) |
 
 ---
 
@@ -2142,8 +2149,8 @@ See SRS-FR-003 for supported Transfer Syntax list.
 |-----------|-----------|
 | Rendering | `vtkRenderer`, `vtkRenderWindow` |
 | Volume | `vtkGPUVolumeRayCastMapper`, `vtkVolume` |
-| Surface | `vtkPolyDataMapper`, `vtkActor` |
-| Qt Integration | `QVTKOpenGLNativeWidget` |
+| Surface | `vtkPolyDataMapper`, `vtkActor`, `vtkFlyingEdges3D` |
+| Offscreen Streaming | `OffscreenRenderContext`, `FrameEncoder`, `WebSocketFrameStreamer` |
 
 ---
 
@@ -2160,10 +2167,10 @@ See SRS-FR-003 for supported Transfer Syntax list.
 
 ### 4.2 User Interfaces
 
-#### SRS-IF-004: Main Window UI
+#### SRS-IF-004: Web Client UI & Server API
 **Traces to**: PRD FR-011
 
-See SRS-FR-039 for detailed layout specification.
+See SRS-FR-039 for workspace layout and `/api/v1/*` + WebSocket v2 streaming interfaces.
 
 ---
 
@@ -2173,9 +2180,9 @@ See SRS-FR-039 for detailed layout specification.
 
 | Requirement | Specification |
 |-------------|---------------|
-| OpenGL | 4.1 Core Profile |
-| Framebuffer | Off-screen rendering support |
-| Multi-monitor | Extended desktop support |
+| OpenGL | 4.1 Core Profile (Server offscreen EGL / OSMesa / Cocoa) |
+| Framebuffer | Off-screen GPU/CPU rendering support |
+| Browser Display | HTML5 `<canvas>` + WebSocket binary v2 frame decoding |
 
 ---
 
@@ -2220,11 +2227,12 @@ See SRS-FR-039 for detailed layout specification.
 
 | Component | Technology |
 |-----------|------------|
-| Language | C++20 |
+| Language | C++23 (`std::expected`) |
 | Build System | CMake 3.20+ |
-| GUI Framework | Qt 6.5+ |
+| Server API | Crow `v1.3.5` + standalone Asio `asio-1-30-2` |
+| Web Client | React `18.3.1` + TypeScript `5.5.3` + Vite `8.4.2` |
 | Image Processing | ITK 5.4+ |
-| Visualization | VTK 9.3+ |
+| Visualization | VTK 9.3+ (Offscreen, `vtkFlyingEdges3D`) |
 | DICOM Processing | pacs_system (kcenon ecosystem) |
 
 ---
@@ -2233,8 +2241,8 @@ See SRS-FR-039 for detailed layout specification.
 
 | Standard | Application |
 |----------|-------------|
-| C++ Core Guidelines | General C++ |
-| Qt Coding Style | Qt-specific code |
+| C++ Core Guidelines | C++23 server & service libraries |
+| TypeScript / React ESLint | Browser web client (`client/`) |
 | pacs_system conventions | DICOM handling |
 
 ---
@@ -2270,7 +2278,7 @@ See SRS-FR-039 for detailed layout specification.
 | FR-003.4 | Window/Level | SRS-FR-009 |
 | FR-003.5 | Oblique reslice | SRS-FR-010 |
 | FR-003.6 | Thick Slab | SRS-FR-011 |
-| FR-004.1 | Marching Cubes | SRS-FR-012 |
+| FR-004.1 | `vtkFlyingEdges3D` isosurface extraction | SRS-FR-012 |
 | FR-004.2 | Threshold surface generation | SRS-FR-012 |
 | FR-004.3 | Smoothing/Decimation | SRS-FR-013 |
 | FR-004.4 | Multi-surface rendering | SRS-FR-014 |
@@ -2363,12 +2371,12 @@ See SRS-FR-039 for detailed layout specification.
 | SRS-FR-045 | REF-001 |
 | SRS-FR-046 | REF-002 |
 | SRS-FR-047 | REF-001, REF-002 |
-| SRS-FR-048 | REF-006 |
+| SRS-FR-048 | REF-004, REF-007 |
 | SRS-FR-049 | REF-004, REF-005 |
 | SRS-FR-050 | REF-004 |
 | SRS-FR-051 | REF-001, REF-002 |
 | SRS-FR-052 | REF-004 |
-| SRS-FR-053 | REF-004, REF-006 |
+| SRS-FR-053 | REF-004, REF-007 |
 | SRS-FR-054 | REF-004, REF-005 |
 | SRS-FR-055 | REF-001 |
 | SRS-FR-056 | — |
@@ -2385,7 +2393,7 @@ See SRS-FR-039 for detailed layout specification.
 | Coronal | XZ plane (Front view) |
 | Sagittal | YZ plane (Side view) |
 | Isosurface | 3D surface of constant value |
-| Marching Cubes | Isosurface extraction algorithm |
+| `vtkFlyingEdges3D` | Parallel isosurface extraction algorithm (replaces Marching Cubes) |
 | Ray Casting | Volume rendering technique |
 | Transfer Function | Function mapping scalar values to color/opacity |
 | Voxel | 3D pixel (Volume Element) |
@@ -2415,6 +2423,7 @@ See SRS-FR-039 for detailed layout specification.
 | 0.5.0 | 2026-02-11 | Development Team | Added SRS-FR-043~048 (4D Flow MRI: DICOM parsing, velocity assembly, phase correction, visualization, quantification, temporal navigation); added SRS-NFR-021~026 (tiered performance targets); updated PRD→SRS and SRS→Reference traceability |
 | 0.6.0 | 2026-02-12 | Development Team | Added SRS-FR-049 (Enhanced DICOM IOD), SRS-FR-050 (ECG-Gated Phase Separation), SRS-FR-051 (Coronary CTA), SRS-FR-052 (Calcium Scoring), SRS-FR-053 (Cine MRI); added SRS-NFR-027~030; updated traceability matrices |
 | 0.7.0 | 2026-02-20 | Development Team | Added SRS-FR-054 (Data Export Service), SRS-FR-055 (Advanced Segmentation Tools), SRS-FR-056 (Project Management); updated traceability matrices |
+| 0.3.0 | 2026-12-21 | Development Team | Re-aligned document version with `CMakeLists.txt` (`0.3.0`); migrated legacy desktop/C++20 specs to Headless Crow C++23 + React 18 Web Client + `vtkFlyingEdges3D` + `nlohmann::json` |
 
 ---
 

@@ -1,10 +1,12 @@
 ---
-doc_id: DV-CHK-INDEX
-doc_version: 0.1.0
-doc_date: 2026-10-03
-doc_status: Draft
-product: dicom_viewer
-baseline_commit: 172b4ec901a4df7dfbff82045832d249ab6ddd08
+doc_id: "DCV-GUID-013"
+doc_title: "SaMD Certification Readiness Checklists"
+doc_version: "0.3.0"
+doc_date: "2026-10-03"
+doc_status: "Draft"
+project: "dicom_viewer"
+category: "GUID"
+baseline_commit: "172b4ec901a4df7dfbff82045832d249ab6ddd08"
 ---
 
 # SaMD certification readiness checklists

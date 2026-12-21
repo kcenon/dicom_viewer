@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1071.7 594" width="1071.7" height="594" role="img" aria-label="SDS-SEQ-001: DICOM Series Loading &amp; Session Hydration Sequence">
+  <title>SDS-SEQ-001: DICOM Series Loading &amp; Session Hydration Sequence</title>
+  <defs>
+    <filter id="shadow" x="-4%" y="-4%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.07"/>
+    </filter>
+    <marker id="arrow-indigo" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4f46e5"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#0d9488"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d97706"/>
+    </marker>
+    <marker id="arrow-emerald" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#059669"/>
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9333ea"/>
+    </marker>
+    <marker id="arrow-rose" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#e11d48"/>
+    </marker>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect width="1071.7" height="594" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="24" y="34" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">SDS-SEQ-001: DICOM Series Loading &amp; Session Hydration Sequence</text>
+  <text x="24" y="54" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#64748b">Web Client -&gt; Crow study_routes -&gt; DicomLoader (tag-only scan) -&gt; ImageConverter -&gt; WS v2</text>
+  <g class="dg-pill">
+    <rect x="961.6" y="20" width="86.0" height="20" rx="10" fill="#ffffff" stroke="#3b82f6" stroke-width="1"/>
+    <text x="1004.7" y="33.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="600" fill="#1e40af" text-anchor="middle">SDS-SEQ-001</text>
+  </g>
+  <line x1="24" y1="66" x2="1047.7" y2="66" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="98" y1="126" x2="98" y2="528" stroke="#6366f1" stroke-width="1.6" stroke-dasharray="6,4" opacity="0.55"/>
+  <g class="dg-card">
+    <rect x="28" y="84" width="140" height="40" rx="20" fill="#eef2ff" stroke="#6366f1" stroke-width="1.8" filter="url(#shadow)"/>
+    <text x="98" y="108.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#3730a3" text-anchor="middle">React Client</text>
+  </g>
+  <line x1="365.6" y1="126" x2="365.6" y2="528" stroke="#3b82f6" stroke-width="1.6" stroke-dasharray="6,4" opacity="0.55"/>
+  <g class="dg-card">
+    <rect x="293.0" y="84" width="145.3" height="40" rx="20" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.8" filter="url(#shadow)"/>
+    <text x="365.6" y="108.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1e40af" text-anchor="middle">Crow study_routes</text>
+  </g>
+  <line x1="543.0" y1="126" x2="543.0" y2="528" stroke="#14b8a6" stroke-width="1.6" stroke-dasharray="6,4" opacity="0.55"/>
+  <g class="dg-card">
+    <rect x="472.2" y="84" width="141.4" height="40" rx="20" fill="#f0fdfa" stroke="#14b8a6" stroke-width="1.8" filter="url(#shadow)"/>
+    <text x="543.0" y="108.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#115e59" text-anchor="middle">RenderSessionMgr</text>
+  </g>
+  <line x1="726.1" y1="126" x2="726.1" y2="528" stroke="#10b981" stroke-width="1.6" stroke-dasharray="6,4" opacity="0.55"/>
+  <g class="dg-card">
+    <rect x="647.7" y="84" width="156.8" height="40" rx="20" fill="#ecfdf5" stroke="#10b981" stroke-width="1.8" filter="url(#shadow)"/>
+    <text x="726.1" y="108.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#065f46" text-anchor="middle">DicomLoader/Builder</text>
+  </g>
+  <line x1="973.7" y1="126" x2="973.7" y2="528" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="6,4" opacity="0.55"/>
+  <g class="dg-card">
+    <rect x="903.7" y="84" width="140" height="40" rx="20" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.8" filter="url(#shadow)"/>
+    <text x="973.7" y="108.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#92400e" text-anchor="middle">ImageConverter</text>
+  </g>
+  <path d="M 98 160 L 363.6 160" fill="none" stroke="#4f46e5" stroke-width="1.6" marker-end="url(#arrow-indigo)"/>
+  <g class="dg-edge-label">
+    <rect x="108" y="136" width="247.6" height="18" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#cbd5e1" stroke-width="0.9"/>
+    <text x="231.8" y="148.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="600" fill="#4f46e5" text-anchor="middle">POST /api/v1/sessions/{id}/load (JWT+CSRF)</text>
+  </g>
+  <path d="M 365.6 214 L 724.1 214" fill="none" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+  <g class="dg-edge-label">
+    <rect x="429.2" y="190" width="233.2" height="18" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#cbd5e1" stroke-width="0.9"/>
+    <text x="545.8" y="202.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="600" fill="#2563eb" text-anchor="middle">scanDirectory() [GDCM ReadSelectedTags]</text>
+  </g>
+  <g class="dg-card">
+    <rect x="613.5" y="250" width="225.1" height="36" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5" filter="url(#shadow)"/>
+    <text x="726.1" y="272.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#065f46" text-anchor="middle">sortSlices() + buildCT/MRVolume()</text>
+  </g>
+  <path d="M 726.1 322 L 971.7 322" fill="none" stroke="#d97706" stroke-width="1.6" marker-end="url(#arrow-amber)"/>
+  <g class="dg-edge-label">
+    <rect x="736.1" y="298" width="227.6" height="18" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#cbd5e1" stroke-width="0.9"/>
+    <text x="849.9" y="310.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="600" fill="#d97706" text-anchor="middle">itkToVtk(itkImage) [zero-copy SetArray]</text>
+  </g>
+  <path d="M 973.7 376 L 545.0 376" fill="none" stroke="#0d9488" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#arrow-teal)"/>
+  <g class="dg-edge-label">
+    <rect x="670.5" y="352" width="175.6" height="18" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#cbd5e1" stroke-width="0.9"/>
+    <text x="758.3" y="364.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="600" fill="#0d9488" text-anchor="middle">vtkSmartPointer&lt;vtkImageData&gt;</text>
+  </g>
+  <g class="dg-card">
+    <rect x="419.8" y="412" width="246.2" height="36" rx="10" fill="#f0fdfa" stroke="#14b8a6" stroke-width="1.5" filter="url(#shadow)"/>
+    <text x="543.0" y="434.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#115e59" text-anchor="middle">session-&gt;setInputData() + render tick</text>
+  </g>
+  <path d="M 543.0 484 L 100 484" fill="none" stroke="#059669" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#arrow-emerald)"/>
+  <g class="dg-edge-label">
+    <rect x="208.7" y="460" width="223.6" height="18" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#cbd5e1" stroke-width="0.9"/>
+    <text x="320.5" y="472.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="600" fill="#059669" text-anchor="middle">WebSocket v2 binary frames (4 channels)</text>
+  </g>
+  <g class="dg-legend">
+    <rect x="24" y="546" width="1023.7" height="32" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+    <line x1="40" y1="562" x2="66" y2="562" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arrow-blue)"/>
+    <text x="74" y="565.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" fill="#475569">Synchronous REST / pipeline call</text>
+    <line x1="275.2" y1="562" x2="301.2" y2="562" stroke="#059669" stroke-width="1.8" stroke-dasharray="5,3" marker-end="url(#arrow-emerald)"/>
+    <text x="309.2" y="565.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" fill="#475569">Zero-copy VTK handoff and async frame stream</text>
+  </g>
+</svg>
