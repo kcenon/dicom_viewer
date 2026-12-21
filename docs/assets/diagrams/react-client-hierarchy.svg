@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 973.0 608" width="973.0" height="608" role="img" aria-label="React 18 Web Client Component, Store &amp; API Hierarchy">
+  <title>React 18 Web Client Component, Store &amp; API Hierarchy</title>
+  <defs>
+    <filter id="shadow" x="-4%" y="-4%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.07"/>
+    </filter>
+    <marker id="arrow-indigo" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4f46e5"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#0d9488"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d97706"/>
+    </marker>
+    <marker id="arrow-emerald" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#059669"/>
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9333ea"/>
+    </marker>
+    <marker id="arrow-rose" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#e11d48"/>
+    </marker>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect width="973.0" height="608" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="24" y="34" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">React 18 Web Client Component, Store &amp; API Hierarchy</text>
+  <text x="24" y="54" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#64748b">client/src/ -- AuthProvider, AppLayout, 7 tool panels, ViewportGrid, 9 Zustand stores</text>
+  <g class="dg-pill">
+    <rect x="878.0" y="20" width="70.9" height="20" rx="10" fill="#ffffff" stroke="#14b8a6" stroke-width="1"/>
+    <text x="913.5" y="33.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="600" fill="#115e59" text-anchor="middle">Vite 8.4.2</text>
+  </g>
+  <g class="dg-pill">
+    <rect x="763" y="20" width="107.0" height="20" rx="10" fill="#ffffff" stroke="#3b82f6" stroke-width="1"/>
+    <text x="816.5" y="33.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="600" fill="#1e40af" text-anchor="middle">TypeScript 5.5.3</text>
+  </g>
+  <g class="dg-pill">
+    <rect x="674" y="20" width="81" height="20" rx="10" fill="#ffffff" stroke="#6366f1" stroke-width="1"/>
+    <text x="714.5" y="33.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="600" fill="#3730a3" text-anchor="middle">React 18.3.1</text>
+  </g>
+  <line x1="24" y1="66" x2="949.0" y2="66" stroke="#e2e8f0" stroke-width="1"/>
+  <g class="dg-container">
+    <rect x="24" y="78" width="925.0" height="149.5" rx="10" fill="#eef2ff" stroke="#6366f1" stroke-width="1.5" filter="url(#shadow)"/>
+    <path d="M34,78 h905.0 a10,10 0 0 1 10,10 v18 h-925.0 v-18 a10,10 0 0 1 10,-10 z" fill="#e0e7ff" opacity="0.90"/>
+    <line x1="24" y1="106" x2="949.0" y2="106" stroke="#6366f1" stroke-width="0.8" opacity="0.45"/>
+    <text x="38" y="96.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#3730a3">App Root &amp; Authentication Shell (components/auth/ + components/layout/)</text>
+  </g>
+  <g class="dg-card">
+    <rect x="38" y="116" width="291.0" height="97.5" rx="10" fill="#eef2ff" stroke="#6366f1" stroke-width="1.5" filter="url(#shadow)"/>
+    <path d="M48,116 h271.0 a10,10 0 0 1 10,10 v18 h-291.0 v-18 a10,10 0 0 1 10,-10 z" fill="#e0e7ff" opacity="0.90"/>
+    <line x1="38" y1="144" x2="329.0" y2="144" stroke="#6366f1" stroke-width="0.8" opacity="0.45"/>
+    <text x="52" y="134.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#3730a3">AuthProvider</text>
+    <text x="52" y="160" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">LoginPage</text>
+    <text x="52" y="176.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">SessionTimeoutModal</text>
+    <text x="52" y="193" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">httpOnly JWT + CSRF</text>
+  </g>
+  <g class="dg-card">
+    <rect x="341.0" y="116" width="291.0" height="97.5" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5" filter="url(#shadow)"/>
+    <path d="M351.0,116 h271.0 a10,10 0 0 1 10,10 v18 h-291.0 v-18 a10,10 0 0 1 10,-10 z" fill="#dbeafe" opacity="0.90"/>
+    <line x1="341.0" y1="144" x2="632.0" y2="144" stroke="#3b82f6" stroke-width="0.8" opacity="0.45"/>
+    <text x="355.0" y="134.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1e40af">AppLayout Shell</text>
+    <text x="355.0" y="160" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">TopBar (layout, logout)</text>
+    <text x="355.0" y="176.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">SidePanel (tabbed dock)</text>
+    <text x="355.0" y="193" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">StatusBar (FPS, latency)</text>
+  </g>
+  <g class="dg-card">
+    <rect x="644.0" y="116" width="291.0" height="97.5" rx="10" fill="#f8fafc" stroke="#64748b" stroke-width="1.5" filter="url(#shadow)"/>
+    <path d="M654.0,116 h271.0 a10,10 0 0 1 10,10 v18 h-291.0 v-18 a10,10 0 0 1 10,-10 z" fill="#e2e8f0" opacity="0.90"/>
+    <line x1="644.0" y1="144" x2="935.0" y2="144" stroke="#64748b" stroke-width="0.8" opacity="0.45"/>
+    <text x="658.0" y="134.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#334155">Modal Dialogs</text>
+    <text x="658.0" y="160" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">PacsConfigDialog</text>
+    <text x="658.0" y="176.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">SettingsDialog</text>
+    <text x="658.0" y="193" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">theme / visibility UI</text>
+  </g>
+  <path d="M 486.5 227.5 L 486.5 243.5" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#arrow-slate)"/>
+  <g class="dg-container">
+    <rect x="24" y="245.5" width="925.0" height="149.5" rx="10" fill="#f0fdfa" stroke="#14b8a6" stroke-width="1.5" filter="url(#shadow)"/>
+    <path d="M34,245.5 h905.0 a10,10 0 0 1 10,10 v18 h-925.0 v-18 a10,10 0 0 1 10,-10 z" fill="#ccfbf1" opacity="0.90"/>
+    <line x1="24" y1="273.5" x2="949.0" y2="273.5" stroke="#14b8a6" stroke-width="0.8" opacity="0.45"/>
+    <text x="38" y="264" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#115e59">Clinical Tool Panels &amp; Remote Viewport Grid (components/panels/ + components/viewport/)</text>
+  </g>
+  <g class="dg-card">
+    <rect x="38" y="283.5" width="291.0" height="97.5" rx="10" fill="#f0fdfa" stroke="#14b8a6" stroke-width="1.5" filter="url(#shadow)"/>
+    <path d="M48,283.5 h271.0 a10,10 0 0 1 10,10 v18 h-291.0 v-18 a10,10 0 0 1 10,-10 z" fill="#ccfbf1" opacity="0.90"/>
+    <line x1="38" y1="311.5" x2="329.0" y2="311.5" stroke="#14b8a6" stroke-width="0.8" opacity="0.45"/>
+    <text x="52" y="302" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#115e59">Study &amp; PACS Panels</text>
+    <text x="52" y="327.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">PatientBrowser (studies)</text>
+    <text x="52" y="344" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">SeriesList (load series)</text>
+    <text x="52" y="360.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">PACS query results</text>
+  </g>
+  <g class="dg-card">
+    <rect x="341.0" y="283.5" width="291.0" height="97.5" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5" filter="url(#shadow)"/>
+    <path d="M351.0,283.5 h271.0 a10,10 0 0 1 10,10 v18 h-291.0 v-18 a10,10 0 0 1 10,-10 z" fill="#d1fae5" opacity="0.90"/>
+    <line x1="341.0" y1="311.5" x2="632.0" y2="311.5" stroke="#10b981" stroke-width="0.8" opacity="0.45"/>
+    <text x="355.0" y="302" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#065f46">Analysis &amp; Export Panels</text>
+    <text x="355.0" y="327.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">SegmentationPanel, OverlayControl</text>
+    <text x="355.0" y="344" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">MeasurementPanel, FlowToolPanel</text>
+    <text x="355.0" y="360.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">ReportPanel (PDF / CSV)</text>
+  </g>
+  <g class="dg-card">
+    <rect x="644.0" y="283.5" width="291.0" height="97.5" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5" filter="url(#shadow)"/>
+    <path d="M654.0,283.5 h271.0 a10,10 0 0 1 10,10 v18 h-291.0 v-18 a10,10 0 0 1 10,-10 z" fill="#dbeafe" opacity="0.90"/>
+    <line x1="644.0" y1="311.5" x2="935.0" y2="311.5" stroke="#3b82f6" stroke-width="0.8" opacity="0.45"/>
+    <text x="658.0" y="302" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1e40af">ViewportGrid</text>
+    <text x="658.0" y="327.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">1x1 / 1x2 / 2x2 / 2x3 / 3x3</text>
+    <text x="658.0" y="344" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">RemoteViewport (&lt;canvas&gt;)</text>
+    <text x="658.0" y="360.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">MeasurementOverlay (SVG)</text>
+  </g>
+  <path d="M 486.5 395 L 486.5 411" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#arrow-slate)"/>
+  <g class="dg-container">
+    <rect x="24" y="413" width="925.0" height="133" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5" filter="url(#shadow)"/>
+    <path d="M34,413 h905.0 a10,10 0 0 1 10,10 v18 h-925.0 v-18 a10,10 0 0 1 10,-10 z" fill="#fef3c7" opacity="0.90"/>
+    <line x1="24" y1="441" x2="949.0" y2="441" stroke="#f59e0b" stroke-width="0.8" opacity="0.45"/>
+    <text x="38" y="431.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#92400e">State Stores &amp; Transport (stores/ + api/)</text>
+  </g>
+  <g class="dg-card">
+    <rect x="38" y="451" width="442.5" height="81" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5" filter="url(#shadow)"/>
+    <path d="M48,451 h422.5 a10,10 0 0 1 10,10 v18 h-442.5 v-18 a10,10 0 0 1 10,-10 z" fill="#fef3c7" opacity="0.90"/>
+    <line x1="38" y1="479" x2="480.5" y2="479" stroke="#f59e0b" stroke-width="0.8" opacity="0.45"/>
+    <text x="52" y="469.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#92400e">9 Zustand Stores (client/src/stores/)</text>
+    <text x="52" y="495" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">authStore, sessionStore, studyStore, pacsStore</text>
+    <text x="52" y="511.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">viewportStore, segmentationStore, measurementStore, flowStore, uiStore</text>
+  </g>
+  <g class="dg-card">
+    <rect x="492.5" y="451" width="442.5" height="81" rx="10" fill="#faf5ff" stroke="#a855f7" stroke-width="1.5" filter="url(#shadow)"/>
+    <path d="M502.5,451 h422.5 a10,10 0 0 1 10,10 v18 h-442.5 v-18 a10,10 0 0 1 10,-10 z" fill="#f3e8ff" opacity="0.90"/>
+    <line x1="492.5" y1="479" x2="935.0" y2="479" stroke="#a855f7" stroke-width="0.8" opacity="0.45"/>
+    <text x="506.5" y="469.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#6b21a8">API &amp; WebSocket Clients (client/src/api/)</text>
+    <text x="506.5" y="495" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">httpClient.ts (fetch + credentials + X-CSRF-Token)</text>
+    <text x="506.5" y="511.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">endpoints.ts (TanStack Query), wsManager.ts (v2 binary frames)</text>
+  </g>
+  <g class="dg-legend">
+    <rect x="24" y="560" width="925.0" height="32" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+    <line x1="40" y1="576" x2="66" y2="576" stroke="#4f46e5" stroke-width="1.8" marker-end="url(#arrow-indigo)"/>
+    <text x="74" y="579.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" fill="#475569">Authentication &amp; shell layout hierarchy</text>
+    <line x1="311.4" y1="576" x2="337.4" y2="576" stroke="#d97706" stroke-width="1.8" marker-end="url(#arrow-amber)"/>
+    <text x="345.4" y="579.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" fill="#475569">Client state stores and REST/WS transport adapters</text>
+  </g>
+</svg>

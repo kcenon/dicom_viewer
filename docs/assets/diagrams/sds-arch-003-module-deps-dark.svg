@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 515" width="840" height="515" role="img" aria-label="SDS-ARCH-003: Module Dependency Graph">
+  <title>SDS-ARCH-003: Module Dependency Graph</title>
+  <defs>
+    <filter id="shadow" x="-4%" y="-4%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#000000" flood-opacity="0.40"/>
+    </filter>
+    <marker id="arrow-indigo" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#818cf8"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#60a5fa"/>
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#2dd4bf"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#fbbf24"/>
+    </marker>
+    <marker id="arrow-emerald" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#34d399"/>
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#c084fc"/>
+    </marker>
+    <marker id="arrow-rose" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#fb7185"/>
+    </marker>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#94a3b8"/>
+    </marker>
+  </defs>
+  <rect width="840" height="515" rx="12" fill="#0f172a" stroke="#334155" stroke-width="1"/>
+  <text x="24" y="34" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#f8fafc">SDS-ARCH-003: Module Dependency Graph</text>
+  <text x="24" y="54" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#94a3b8">Server binary, 14 C++23 static libraries, and kcenon / third-party foundations</text>
+  <g class="dg-pill">
+    <rect x="760" y="20" width="56" height="20" rx="10" fill="#0f172a" stroke="#34d399" stroke-width="1"/>
+    <text x="788" y="33.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="600" fill="#d1fae5" text-anchor="middle">No Qt6</text>
+  </g>
+  <g class="dg-pill">
+    <rect x="657.6" y="20" width="94.4" height="20" rx="10" fill="#0f172a" stroke="#60a5fa" stroke-width="1"/>
+    <text x="704.8" y="33.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="600" fill="#dbeafe" text-anchor="middle">SDS-ARCH-003</text>
+  </g>
+  <line x1="24" y1="66" x2="816" y2="66" stroke="#334155" stroke-width="1"/>
+  <g class="dg-card">
+    <rect x="46.2" y="84" width="180" height="81" rx="10" fill="#1e1b4b" stroke="#818cf8" stroke-width="1.5" filter="url(#shadow)"/>
+    <path d="M56.2,84 h160 a10,10 0 0 1 10,10 v18 h-180 v-18 a10,10 0 0 1 10,-10 z" fill="#312e81" opacity="0.90"/>
+    <line x1="46.2" y1="112" x2="226.2" y2="112" stroke="#818cf8" stroke-width="0.8" opacity="0.45"/>
+    <text x="60.2" y="102.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#e0e7ff">client/ (React 18 SPA)</text>
+    <text x="60.2" y="128" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#e2e8f0">HTTP/REST + WS v2 client</text>
+    <text x="60.2" y="144.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#e2e8f0">Zustand + TanStack Query</text>
+  </g>
+  <g class="dg-card">
+    <rect x="321.2" y="84" width="180" height="81" rx="10" fill="#172554" stroke="#60a5fa" stroke-width="1.5" filter="url(#shadow)"/>
+    <path d="M331.2,84 h160 a10,10 0 0 1 10,10 v18 h-180 v-18 a10,10 0 0 1 10,-10 z" fill="#1e3a8a" opacity="0.90"/>
+    <line x1="321.2" y1="112" x2="501.2" y2="112" stroke="#60a5fa" stroke-width="0.8" opacity="0.45"/>
+    <text x="335.2" y="102.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#dbeafe">dicom_viewer (Server)</text>
+    <text x="335.2" y="128" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#e2e8f0">main.cpp + ApiServer</text>
+    <text x="335.2" y="144.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#e2e8f0">12 Crow route modules</text>
+  </g>
+  <g class="dg-card">
+    <rect x="585.6" y="84" width="182.9" height="81" rx="10" fill="#042f2e" stroke="#2dd4bf" stroke-width="1.5" filter="url(#shadow)"/>
+    <path d="M595.6,84 h162.9 a10,10 0 0 1 10,10 v18 h-182.9 v-18 a10,10 0 0 1 10,-10 z" fill="#115e59" opacity="0.90"/>
+    <line x1="585.6" y1="112" x2="768.4" y2="112" stroke="#2dd4bf" stroke-width="0.8" opacity="0.45"/>
+    <text x="599.6" y="102.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#ccfbf1">seg / meas / preproc</text>
+    <text x="599.6" y="128" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#e2e8f0">segmentation_service</text>
+    <text x="599.6" y="144.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#e2e8f0">measurement, preprocessing</text>
+  </g>
+  <g class="dg-card">
+    <rect x="28" y="221" width="216.3" height="81" rx="10" fill="#042f2e" stroke="#2dd4bf" stroke-width="1.5" filter="url(#shadow)"/>
+    <path d="M38,221 h196.3 a10,10 0 0 1 10,10 v18 h-216.3 v-18 a10,10 0 0 1 10,-10 z" fill="#115e59" opacity="0.90"/>
+    <line x1="28" y1="249" x2="244.3" y2="249" stroke="#2dd4bf" stroke-width="0.8" opacity="0.45"/>
+    <text x="42" y="239.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#ccfbf1">render_service</text>
+    <text x="42" y="265" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#e2e8f0">RenderSessionManager</text>
+    <text x="42" y="281.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#e2e8f0">OffscreenContext, FlyingEdges3D</text>
+  </g>
+  <g class="dg-card">
+    <rect x="308.3" y="221" width="205.8" height="81" rx="10" fill="#022c22" stroke="#34d399" stroke-width="1.5" filter="url(#shadow)"/>
+    <path d="M318.3,221 h185.8 a10,10 0 0 1 10,10 v18 h-205.8 v-18 a10,10 0 0 1 10,-10 z" fill="#065f46" opacity="0.90"/>
+    <line x1="308.3" y1="249" x2="514.1" y2="249" stroke="#34d399" stroke-width="0.8" opacity="0.45"/>
+    <text x="322.3" y="239.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#d1fae5">flow / cardiac / export</text>
+    <text x="322.3" y="265" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#e2e8f0">flow_service, cardiac_service</text>
+    <text x="322.3" y="281.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#e2e8f0">enhanced_dicom, export_service</text>
+  </g>
+  <g class="dg-card">
+    <rect x="578.1" y="221" width="197.8" height="81" rx="10" fill="#271a03" stroke="#fbbf24" stroke-width="1.5" filter="url(#shadow)"/>
+    <path d="M588.1,221 h177.8 a10,10 0 0 1 10,10 v18 h-197.8 v-18 a10,10 0 0 1 10,-10 z" fill="#78350f" opacity="0.90"/>
+    <line x1="578.1" y1="249" x2="775.9" y2="249" stroke="#fbbf24" stroke-width="0.8" opacity="0.45"/>
+    <text x="592.1" y="239.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#fef3c7">pacs / auth / store / cfg</text>
+    <text x="592.1" y="265" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#e2e8f0">pacs_service, auth_service</text>
+    <text x="592.1" y="281.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#e2e8f0">store_service, config_service</text>
+  </g>
+  <g class="dg-card">
+    <rect x="41.2" y="358" width="189.9" height="81" rx="10" fill="#1e293b" stroke="#94a3b8" stroke-width="1.5" filter="url(#shadow)"/>
+    <path d="M51.2,358 h169.9 a10,10 0 0 1 10,10 v18 h-189.9 v-18 a10,10 0 0 1 10,-10 z" fill="#334155" opacity="0.90"/>
+    <line x1="41.2" y1="386" x2="231.1" y2="386" stroke="#94a3b8" stroke-width="0.8" opacity="0.45"/>
+    <text x="55.2" y="376.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#f1f5f9">dicom_viewer_core</text>
+    <text x="55.2" y="402" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#cbd5e1">DicomLoader, ImageConverter</text>
+    <text x="55.2" y="418.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#cbd5e1">Hounsfield, ProjectManager</text>
+  </g>
+  <g class="dg-card">
+    <rect x="321.2" y="358" width="180" height="81" rx="10" fill="#1e293b" stroke="#94a3b8" stroke-width="1.5" filter="url(#shadow)"/>
+    <path d="M331.2,358 h160 a10,10 0 0 1 10,10 v18 h-180 v-18 a10,10 0 0 1 10,-10 z" fill="#334155" opacity="0.90"/>
+    <line x1="321.2" y1="386" x2="501.2" y2="386" stroke="#94a3b8" stroke-width="0.8" opacity="0.45"/>
+    <text x="335.2" y="376.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#f1f5f9">coordinate_service</text>
+    <text x="335.2" y="402" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#cbd5e1">MPRCoordinateTransformer</text>
+    <text x="335.2" y="418.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#cbd5e1">LPS / world / index sync</text>
+  </g>
+  <g class="dg-card">
+    <rect x="587" y="358" width="180" height="81" rx="10" fill="#2e1065" stroke="#c084fc" stroke-width="1.5" filter="url(#shadow)"/>
+    <path d="M597,358 h160 a10,10 0 0 1 10,10 v18 h-180 v-18 a10,10 0 0 1 10,-10 z" fill="#581c87" opacity="0.90"/>
+    <line x1="587" y1="386" x2="767" y2="386" stroke="#c084fc" stroke-width="0.8" opacity="0.45"/>
+    <text x="601" y="376.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#f3e8ff">pacs_system + ITK/VTK</text>
+    <text x="601" y="402" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#e2e8f0">pacs::*, ITK 5.4+, VTK 9.3+</text>
+    <text x="601" y="418.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#e2e8f0">GDCM, Crow, Asio, OpenSSL</text>
+  </g>
+  <path d="M 226.2 124.5 L 319.2 124.5" fill="none" stroke="#818cf8" stroke-width="1.6" marker-end="url(#arrow-indigo)"/>
+  <g class="dg-edge-label">
+    <rect x="228.5" y="115.5" width="88.4" height="18" rx="4" fill="#1e293b" fill-opacity="0.95" stroke="#475569" stroke-width="0.9"/>
+    <text x="272.7" y="128" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="600" fill="#818cf8" text-anchor="middle">HTTPS / WS v2</text>
+  </g>
+  <path d="M 501.2 124.5 L 583.6 124.5" fill="none" stroke="#2dd4bf" stroke-width="1.6" marker-end="url(#arrow-teal)"/>
+  <path d="M 411.2 165 L 411.2 193 L 136.2 193 L 136.2 219" fill="none" stroke="#60a5fa" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+  <path d="M 411.2 165 L 411.2 219" fill="none" stroke="#34d399" stroke-width="1.6" marker-end="url(#arrow-emerald)"/>
+  <path d="M 411.2 165 L 411.2 193 L 677 193 L 677 219" fill="none" stroke="#fbbf24" stroke-width="1.6" marker-end="url(#arrow-amber)"/>
+  <path d="M 136.2 302 L 136.2 356" fill="none" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#arrow-slate)"/>
+  <path d="M 136.2 302 L 136.2 330 L 411.2 330 L 411.2 356" fill="none" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#arrow-slate)"/>
+  <path d="M 411.2 302 L 411.2 330 L 136.2 330 L 136.2 356" fill="none" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#arrow-slate)"/>
+  <path d="M 677 302 L 677 356" fill="none" stroke="#c084fc" stroke-width="1.6" marker-end="url(#arrow-purple)"/>
+  <path d="M 501.2 398.5 L 585 398.5" fill="none" stroke="#c084fc" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#arrow-purple)"/>
+  <g class="dg-legend">
+    <rect x="24" y="467" width="792" height="32" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+    <line x1="40" y1="483" x2="66" y2="483" stroke="#60a5fa" stroke-width="1.8" marker-end="url(#arrow-blue)"/>
+    <text x="74" y="486.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" fill="#cbd5e1">Static library / runtime dependency</text>
+  </g>
+</svg>

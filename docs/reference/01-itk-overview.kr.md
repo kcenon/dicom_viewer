@@ -1,3 +1,13 @@
+---
+doc_id: "DCV-GUID-006"
+doc_title: "ITK 개요 및 아키텍처"
+doc_version: "0.3.0"
+doc_date: "2026-12-21"
+doc_status: "Released"
+project: "dicom_viewer"
+category: "GUID"
+---
+
 # ITK (Insight Toolkit) 개요 및 아키텍처
 
 > **Version**: ITK 5.x

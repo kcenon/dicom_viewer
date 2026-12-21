@@ -1,3 +1,13 @@
+---
+doc_id: "DCV-ARCH-003"
+doc_title: "Remote Visualization Architecture"
+doc_version: "0.3.0"
+doc_date: "2026-12-21"
+doc_status: "Released"
+project: "dicom_viewer"
+category: "ARCH"
+---
+
 # Remote Visualization Architecture
 
 > **Last Updated**: 2025-12-31
@@ -1615,10 +1625,10 @@ spec:
 
 ### Technologies
 - [VTK Offscreen Rendering](https://vtk.org/doc/nightly/html/classvtkRenderWindow.html)
-- [WebSocket++](https://github.com/zaphoyd/websocketpp)
+- [Crow C++ Framework](https://crowcpp.org/) (used by `WebSocketFrameStreamer` in `src/services/render/websocket_frame_streamer.cpp` with standalone Asio `asio-1-30-2`)
 - [NVENC Video Encoding](https://developer.nvidia.com/nvidia-video-codec-sdk)
 
 ---
 
-*Previous Document: [06-gui-framework-comparison.md](06-gui-framework-comparison.md) - GUI Framework Comparison*
+*Previous Document: [05-pacs-integration.md](05-pacs-integration.md) - pacs_system Integration Guide ([Archived GUI Comparison](../archive/06-gui-framework-comparison.md))*
 *Back to Index: [README.md](README.md) - Document Index*

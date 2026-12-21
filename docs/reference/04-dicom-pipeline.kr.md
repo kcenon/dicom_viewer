@@ -1,3 +1,13 @@
+---
+doc_id: "DCV-GUID-012"
+doc_title: "DICOM 의료 영상 처리 파이프라인"
+doc_version: "0.3.0"
+doc_date: "2026-12-21"
+doc_status: "Released"
+project: "dicom_viewer"
+category: "GUID"
+---
+
 # DICOM 의료영상 처리 파이프라인
 
 > **Last Updated**: 2025-12-31
@@ -579,24 +589,26 @@ auto boundingBox = labelObject->GetBoundingBox();
 
 ## 7. 후처리 및 표면 추출
 
-### 7.1 Marching Cubes (VTK)
+### 7.1 `vtkFlyingEdges3D` 표면 추출 (VTK)
 
 ```cpp
+#include <vtkFlyingEdges3D.h>
+
 // ITK 마스크 → VTK PolyData
 auto connector = ITKToVTKType::New();
 connector->SetInput(binaryMask);
 connector->Update();
 
-// Marching Cubes
-auto marchingCubes = vtkSmartPointer<vtkMarchingCubes>::New();
-marchingCubes->SetInputData(connector->GetOutput());
-marchingCubes->SetValue(0, 0.5);  // 이진 마스크의 등값면
-marchingCubes->ComputeNormalsOn();
-marchingCubes->Update();
+// Flying Edges 3D (병렬 구조화 격자 등표면 추출)
+auto flyingEdges = vtkSmartPointer<vtkFlyingEdges3D>::New();
+flyingEdges->SetInputData(connector->GetOutput());
+flyingEdges->SetValue(0, 0.5);  // 이진 마스크의 등값면
+flyingEdges->ComputeNormalsOn();
+flyingEdges->Update();
 
 // 스무딩
 auto smoother = vtkSmartPointer<vtkWindowedSincPolyDataFilter>::New();
-smoother->SetInputConnection(marchingCubes->GetOutputPort());
+smoother->SetInputConnection(flyingEdges->GetOutputPort());
 smoother->SetNumberOfIterations(15);
 smoother->SetPassBand(0.1);
 smoother->Update();

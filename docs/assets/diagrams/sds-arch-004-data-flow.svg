@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1071.3 309" width="1071.3" height="309" role="img" aria-label="SDS-ARCH-004: Data Flow Architecture">
+  <title>SDS-ARCH-004: Data Flow Architecture</title>
+  <defs>
+    <filter id="shadow" x="-4%" y="-4%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.07"/>
+    </filter>
+    <marker id="arrow-indigo" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4f46e5"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#0d9488"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d97706"/>
+    </marker>
+    <marker id="arrow-emerald" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#059669"/>
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9333ea"/>
+    </marker>
+    <marker id="arrow-rose" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#e11d48"/>
+    </marker>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect width="1071.3" height="309" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="24" y="34" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">SDS-ARCH-004: Data Flow Architecture</text>
+  <text x="24" y="54" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#64748b">From DICOM storage through ITK processing, zero-copy VTK rendering, and binary v2 streaming</text>
+  <g class="dg-pill">
+    <rect x="952.8" y="20" width="94.4" height="20" rx="10" fill="#ffffff" stroke="#14b8a6" stroke-width="1"/>
+    <text x="1000.1" y="33.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="600" fill="#115e59" text-anchor="middle">SDS-ARCH-004</text>
+  </g>
+  <line x1="24" y1="66" x2="1047.3" y2="66" stroke="#e2e8f0" stroke-width="1"/>
+  <g class="dg-container">
+    <rect x="24" y="78" width="1023.3" height="169" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5" filter="url(#shadow)"/>
+    <path d="M34,78 h1003.3 a10,10 0 0 1 10,10 v18 h-1023.3 v-18 a10,10 0 0 1 10,-10 z" fill="#dbeafe" opacity="0.90"/>
+    <line x1="24" y1="106" x2="1047.3" y2="106" stroke="#3b82f6" stroke-width="0.8" opacity="0.45"/>
+    <text x="38" y="96.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1e40af">DICOM Ingest, Processing &amp; Offscreen Streaming Path</text>
+  </g>
+  <g class="dg-card">
+    <rect x="38" y="116" width="150" height="73" rx="10" fill="#eef2ff" stroke="#6366f1" stroke-width="1.5" filter="url(#shadow)"/>
+    <text x="52" y="137" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#3730a3">1. DICOM Input</text>
+    <text x="113" y="154" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b" text-anchor="middle">Local .dcm / PACS</text>
+    <text x="113" y="170.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b" text-anchor="middle">pacs_system / GDCM</text>
+  </g>
+  <path d="M 188 152.5 L 214 152.5" fill="none" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+  <g class="dg-card">
+    <rect x="216" y="116" width="187.3" height="73" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5" filter="url(#shadow)"/>
+    <text x="230" y="137" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#1e40af">2. ITK Volume</text>
+    <text x="309.6" y="154" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b" text-anchor="middle">DicomLoader + SeriesBuilder</text>
+    <text x="309.6" y="170.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b" text-anchor="middle">Preprocessing &amp; Seg masks</text>
+  </g>
+  <path d="M 403.3 152.5 L 429.3 152.5" fill="none" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+  <g class="dg-card">
+    <rect x="431.3" y="116" width="182.9" height="73" rx="10" fill="#f0fdfa" stroke="#14b8a6" stroke-width="1.5" filter="url(#shadow)"/>
+    <text x="445.3" y="137" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#115e59">3. Zero-Copy VTK</text>
+    <text x="522.7" y="154" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b" text-anchor="middle">ImageConverter::itkToVtk</text>
+    <text x="522.7" y="170.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b" text-anchor="middle">SetArray + DeleteEvent pin</text>
+  </g>
+  <path d="M 614.2 152.5 L 640.2 152.5" fill="none" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+  <g class="dg-card">
+    <rect x="642.2" y="116" width="195.2" height="73" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5" filter="url(#shadow)"/>
+    <text x="656.2" y="137" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#92400e">4. Render &amp; Encode</text>
+    <text x="739.8" y="154" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b" text-anchor="middle">Volume / MPR / FlyingEdges3D</text>
+    <text x="739.8" y="170.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b" text-anchor="middle">FrameEncoder (JPEG/PNG)</text>
+  </g>
+  <path d="M 837.4 152.5 L 863.4 152.5" fill="none" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+  <g class="dg-card">
+    <rect x="865.4" y="116" width="167.9" height="73" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5" filter="url(#shadow)"/>
+    <text x="879.4" y="137" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#065f46">5. WS v2 &amp; Canvas</text>
+    <text x="949.3" y="154" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b" text-anchor="middle">WebSocketFrameStreamer</text>
+    <text x="949.3" y="170.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b" text-anchor="middle">RemoteViewport &lt;canvas&gt;</text>
+  </g>
+  <g class="dg-note">
+    <rect x="38" y="201" width="995.3" height="32" rx="8" fill="#fffbeb" stroke="#f59e0b" stroke-width="1" stroke-dasharray="4,3"/>
+    <text x="50" y="219" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#475569">Metadata is extracted directly by DicomLoader/EnhancedDicomParser (tags 0020,0013/0032/0037/1041) without loading full pixel buffers during scanDirectory().</text>
+  </g>
+  <g class="dg-legend">
+    <rect x="24" y="261" width="1023.3" height="32" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+    <line x1="40" y1="277" x2="66" y2="277" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arrow-blue)"/>
+    <text x="74" y="280.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" fill="#475569">Sequential data transformation stage</text>
+  </g>
+</svg>

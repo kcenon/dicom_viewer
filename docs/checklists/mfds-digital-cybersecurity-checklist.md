@@ -1,9 +1,11 @@
 ---
-doc_id: DV-CHK-MFDS-CYBER
-doc_version: 0.1.0
-doc_date: 2026-10-03
-doc_status: Draft
-product: dicom_viewer
+doc_id: "DCV-SECU-005"
+doc_title: "MFDS Digital Medical Device Cybersecurity Checklist"
+doc_version: "0.3.0"
+doc_date: "2026-10-03"
+doc_status: "Draft"
+project: "dicom_viewer"
+category: "SECU"
 ---
 
 # MFDS digital medical device cybersecurity checklist

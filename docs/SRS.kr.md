@@ -1,13 +1,23 @@
+---
+doc_id: "DCV-ARCH-006"
+doc_title: "DICOM Viewer - 소프트웨어 요구사항 명세서 (SRS)"
+doc_version: "0.3.0"
+doc_date: "2026-12-21"
+doc_status: "Accepted"
+project: "dicom_viewer"
+category: "ARCH"
+---
+
 # DICOM Viewer - Software Requirements Specification (SRS)
 
-> **아키텍처 변경 안내 (PR #542):** `dicom_viewer`는 초기 기획된 Qt6 데스크톱 UI에서 **헤드리스 C++ 렌더링 서버**(`server/`, Crow REST + WebSocket)와 **React 18 / TypeScript / Vite 웹 클라이언트**(`client/`) 구조로 전환되었습니다. Qt6는 더 이상 빌드 의존성이 아니며, 아래 문서의 Qt6 서술은 설계 이력 추적용으로 보존됩니다. 현행 구조는 [README.kr.md](../README.kr.md) 및 [docs/ARCHITECTURE.kr.md](ARCHITECTURE.kr.md)를 참조하세요.
+> **Language:** [English](SRS.md) | **한국어**
 
 > **Version**: 0.3.0
 > **Created**: 2025-12-31
-> **Last Updated**: 2026-02-11
-> **Status**: Draft (Pre-release)
+> **Last Updated**: 2026-12-21
+> **Status**: Accepted
 > **Author**: Development Team
-> **Based on**: [PRD v0.3.0](PRD.md)
+> **Based on**: [PRD v0.3.0](PRD.kr.md)
 
 ---
 
@@ -20,17 +30,24 @@
 | 0.1.0 | 2025-12-31 | Development Team | Initial SRS based on PRD 0.1.0 |
 | 0.2.0 | 2025-12-31 | Development Team | Added segmentation and measurement requirements (FR-006, FR-007 expansion) |
 | 0.3.0 | 2026-02-11 | Development Team | Replaced DCMTK with pacs_system for DICOM network operations; version sync with build system |
+| 0.4.0 | 2026-02-11 | Development Team | SRS-FR-041, SRS-FR-042 추가 및 PRD 추적성 누락 보완 |
+| 0.5.0 | 2026-02-11 | Development Team | SRS-FR-043~048 (4D Flow MRI), SRS-NFR-021~026 추가 |
+| 0.6.0 | 2026-02-12 | Development Team | SRS-FR-049~053 (Enhanced DICOM, Cardiac CT, Cine MRI), SRS-NFR-027~030 추가 |
+| 0.7.0 | 2026-02-20 | Development Team | SRS-FR-054 (Data Export), SRS-FR-055 (Advanced Segmentation), SRS-FR-056 (Project Management) 추가 |
+| 0.3.0 | 2026-12-21 | Development Team | `CMakeLists.txt`(`0.3.0`) 기준으로 문서 버전 통일 및 EN/KR 완전 동기화; 명세를 헤드리스 Crow C++23 + React 18 웹 클라이언트 + `vtkFlyingEdges3D` + `nlohmann::json` 기준으로 현행화 |
 
 ### Referenced Documents
 
 | Document ID | Title | Location |
 |-------------|-------|----------|
-| PRD-001 | Product Requirements Document | [PRD.md](PRD.md) |
-| REF-001 | ITK Overview | [reference/01-itk-overview.md](reference/01-itk-overview.md) |
-| REF-002 | VTK Overview | [reference/02-vtk-overview.md](reference/02-vtk-overview.md) |
-| REF-003 | ITK-VTK Integration | [reference/03-itk-vtk-integration.md](reference/03-itk-vtk-integration.md) |
-| REF-004 | DICOM Pipeline | [reference/04-dicom-pipeline.md](reference/04-dicom-pipeline.md) |
-| REF-005 | PACS Integration | [reference/05-pacs-integration.md](reference/05-pacs-integration.md) |
+| PRD-001 | Product Requirements Document | [PRD.kr.md](PRD.kr.md) |
+| REF-001 | ITK Overview | [reference/01-itk-overview.kr.md](reference/01-itk-overview.kr.md) |
+| REF-002 | VTK Overview | [reference/02-vtk-overview.kr.md](reference/02-vtk-overview.kr.md) |
+| REF-003 | ITK-VTK Integration | [reference/03-itk-vtk-integration.kr.md](reference/03-itk-vtk-integration.kr.md) |
+| REF-004 | DICOM Pipeline | [reference/04-dicom-pipeline.kr.md](reference/04-dicom-pipeline.kr.md) |
+| REF-005 | PACS Integration | [reference/05-pacs-integration.kr.md](reference/05-pacs-integration.kr.md) |
+| REF-006 | GUI Framework Comparison (아카이브) | [archive/06-gui-framework-comparison.kr.md](archive/06-gui-framework-comparison.kr.md) |
+| REF-007 | Remote Visualization | [reference/07-remote-visualization.kr.md](reference/07-remote-visualization.kr.md) |
 
 ### Requirement ID Convention
 
@@ -50,13 +67,12 @@
 
 ### 1.2 Scope
 
-DICOM Viewer는 의료 영상(CT, MRI, DR/CR) 뷰어로서:
+DICOM Viewer는 의료 영상(CT, MRI, DR/CR) 워크플로우를 위한 클라이언트-서버 플랫폼(헤드리스 C++23 렌더링 서버 + React 18 / TypeScript 웹 클라이언트)으로 다음을 제공합니다:
 - CT/MRI 3D 볼륨 렌더링 및 MPR 뷰
 - 영역 세그먼테이션 및 측정
+- 4D Flow MRI 속도 필드 시각화 및 혈류역학 정량 분석
 - DR/CR 2D 뷰잉
 - PACS 연동
-
-을 제공하는 데스크탑 애플리케이션입니다.
 
 ### 1.3 Definitions, Acronyms, and Abbreviations
 
@@ -72,6 +88,16 @@ DICOM Viewer는 의료 영상(CT, MRI, DR/CR) 뷰어로서:
 | **Transfer Syntax** | DICOM 데이터 인코딩 방식 |
 | **SCP** | Service Class Provider - DICOM 서비스 제공자 |
 | **SCU** | Service Class User - DICOM 서비스 사용자 |
+| **VENC** | Velocity Encoding - 위상 대조 MRI의 최대 측정 가능 속도 (cm/s) |
+| **WSS** | Wall Shear Stress - 혈관 벽에 작용하는 혈류 마찰 응력 (Pa) |
+| **OSI** | Oscillatory Shear Index - 혈류 역전 지표 (무차원, 0-0.5) |
+| **TKE** | Turbulent Kinetic Energy - 난류 속도 변동 관련 운동 에너지 (J/m³) |
+| **4D Flow** | 속도 인코딩 혈류를 포착하는 시간 분해 3D 위상 대조 MRI |
+| **Enhanced IOD** | 단일 파일에 다수 프레임을 저장하는 다중 프레임 DICOM IOD |
+| **CPR** | Curved Planar Reformation - 곡선 중심선을 따른 재구성 |
+| **Agatston Score** | ≥130 HU 임계값과 면적 가중 밀도를 사용하는 표준 칼슘 점수 방식 |
+| **ECG Gating** | 심전도 트리거 타이밍을 이용한 심장 위상 동기화 |
+| **Cine MRI** | 심장 벽 운동 평가를 위해 심장 주기 전반에 획득한 다중 위상 심장 MRI |
 
 ### 1.4 System Overview
 
@@ -81,19 +107,15 @@ DICOM Viewer는 의료 영상(CT, MRI, DR/CR) 뷰어로서:
 ├─────────────────────────────────────────────────────────────────────────┤
 │                                                                         │
 │   ┌─────────────────────────────────────────────────────────────────┐  │
-│   │                          UI Layer                                │  │
-│   │                                                                   │  │
-│   │    Qt6 Widgets + QVTKOpenGLNativeWidget                          │  │
-│   │    • MainWindow, ViewportManager, ToolsPanel, StatusBar          │  │
-│   │                                                                   │  │
+│   │                 웹 클라이언트 레이어 (`client/`)                 │  │
+│   │    React 18.3.1 + TypeScript 5.5.3 + Vite 8.4.2                 │  │
+│   │    • AppLayout, PatientBrowser, ViewportGrid / RemoteViewport   │  │
 │   └─────────────────────────────────────────────────────────────────┘  │
 │                              │                                          │
 │   ┌─────────────────────────────────────────────────────────────────┐  │
-│   │                     Controller Layer                             │  │
-│   │                                                                   │  │
-│   │    ViewerController → LoadingController, RenderingController,    │  │
-│   │                       ToolController                             │  │
-│   │                                                                   │  │
+│   │                  서버 API 레이어 (`server/`)                     │  │
+│   │    Crow v1.3.5 + standalone Asio (REST /api/v1/* + WS v2)       │  │
+│   │    • auth / session / study / pacs / render / flow / cardiac    │  │
 │   └─────────────────────────────────────────────────────────────────┘  │
 │                              │                                          │
 │   ┌─────────────────────────────────────────────────────────────────┐  │
@@ -500,10 +522,10 @@ reslice->SetResliceAxes(coronalMatrix);
 | Source | PRD FR-004 |
 | Dependency | VTK FiltersCore |
 
-**Description**: Marching Cubes 알고리즘을 사용하여 등표면을 추출해야 한다.
+**Description**: `vtkFlyingEdges3D` 알고리즘을 사용하여 등표면을 추출해야 한다.
 
 **Specification** (Ref: REF-002):
-- **Algorithm**: `vtkMarchingCubes` 또는 `vtkContourFilter`
+- **Algorithm**: `vtkFlyingEdges3D` (병렬 등표면 추출 알고리즘)
 - **Input**: `vtkImageData` (3D 볼륨)
 - **Output**: `vtkPolyData` (삼각형 메시)
 - **Threshold**: 사용자 지정 isovaluefor (CT용 HU 기반)
@@ -677,6 +699,24 @@ for (int i = 0; i < 3; ++i) {
 
 ---
 
+#### SRS-FR-041: Histogram Equalization
+**Traces to**: PRD FR-005.3
+
+| Attribute | Value |
+|-----------|-------|
+| Priority | P1 (High) |
+| Source | PRD FR-005 |
+| Dependency | ITK ImageStatistics |
+
+**Description**: 영상 대비 향상을 위해 적응형 히스토그램 평활화를 적용해야 한다.
+
+**Specification** (Ref: REF-001):
+- **Filter**: `itk::AdaptiveHistogramEqualizationImageFilter`
+- **Parameters**: Alpha `0.0 ~ 1.0` (기본 `0.5`), Beta `0.0 ~ 1.0` (기본 `0.5`), Radius (기본 `5` 복셀)
+- **Input / Output**: `itk::Image<short, 3>` -> 대비가 향상된 `itk::Image<short, 3>`
+
+---
+
 ### 2.6 Segmentation
 
 #### SRS-FR-020: Threshold Segmentation
@@ -773,6 +813,24 @@ for (int i = 0; i < 3; ++i) {
 
 ---
 
+#### SRS-FR-042: Watershed Segmentation
+**Traces to**: PRD FR-006.6
+
+| Attribute | Value |
+|-----------|-------|
+| Priority | P2 (Medium) |
+| Source | PRD FR-006 |
+| Dependency | ITK Watersheds |
+
+**Description**: 워터셰드 변환 기반 세그멘테이션 알고리즘을 적용해야 한다.
+
+**Specification** (Ref: REF-001, REF-004):
+- **Pipeline**: Gradient Magnitude (`itk::GradientMagnitudeImageFilter`) -> Watershed Transform (`itk::WatershedImageFilter`)
+- **Parameters**: Threshold `0.0 ~ 1.0` (기본 `0.01`), Level `0.0 ~ 1.0` (기본 `0.1`)
+- **Output**: 라벨링된 이미지 (`itk::Image<unsigned long, 3>`)
+
+---
+
 #### SRS-FR-023: Manual Segmentation Tools
 **Traces to**: PRD FR-006.7 ~ FR-006.12
 
@@ -780,7 +838,7 @@ for (int i = 0; i < 3; ++i) {
 |-----------|-------|
 | Priority | P1 (High) |
 | Source | PRD FR-006 |
-| Dependency | VTK Widgets, Qt |
+| Dependency | React Canvas / SVG Overlay, VTK / ITK |
 
 **Description**: 수동 분할을 위한 그리기 도구를 제공해야 한다.
 
@@ -953,7 +1011,7 @@ double stdDev = labelStatistics->GetSigma(labelValue);
 ```
 
 **Histogram**:
-- 히스토그램 표시 (Qt Charts 또는 VTK Charts)
+- 히스토그램 표시 (웹 클라이언트 SVG/Canvas 차트 또는 VTK Charts)
 - Bin 수: 자동 또는 사용자 지정
 
 ---
@@ -997,7 +1055,7 @@ Volume (mL) = Volume (cm³)  // 1 cm³ = 1 mL
 
 | Metric | Description | Formula |
 |--------|-------------|---------|
-| Surface Area | 표면적 (mm²) | Marching Cubes → mesh area |
+| Surface Area | 표면적 (mm²) | `vtkFlyingEdges3D` → 메시 면적 |
 | Sphericity | 구형도 | (π^(1/3) × (6V)^(2/3)) / A |
 | Elongation | 신장비 | (주축 길이) / (단축 길이) |
 | Centroid | 무게 중심 | Σ(position × intensity) / Σ(intensity) |
@@ -1017,7 +1075,7 @@ Volume (mL) = Volume (cm³)  // 1 cm³ = 1 mL
 |-----------|-------|
 | Priority | P1 (High) |
 | Source | PRD FR-012 |
-| Dependency | Qt Widgets |
+| Dependency | 웹 클라이언트 `MeasurementPanel` + 서버 `measurement_routes` |
 
 **Description**: 생성된 모든 ROI를 목록으로 관리할 수 있어야 한다.
 
@@ -1048,7 +1106,7 @@ Volume (mL) = Volume (cm³)  // 1 cm³ = 1 mL
 |-----------|-------|
 | Priority | P2 (Medium) |
 | Source | PRD FR-013 |
-| Dependency | Qt Print Support |
+| Dependency | `export_service` (`ReportGenerator`, `DicomSRWriter`) |
 
 **Description**: 분석 결과를 문서화된 리포트로 생성할 수 있어야 한다.
 
@@ -1062,9 +1120,9 @@ Volume (mL) = Volume (cm³)  // 1 cm³ = 1 mL
 
 | Format | Library | Features |
 |--------|---------|----------|
-| PDF | Qt PDF Writer / libharu | 인쇄 최적화 |
-| CSV/Excel | Qt CSV / libxlsx | 데이터 분석 |
-| DICOM SR | pacs_system | PACS 저장 |
+| PDF / HTML | `ReportGenerator` (`export_service`) | 인쇄용 임상 리포트 |
+| JSON / CSV | `MeasurementSerializer` (`nlohmann::json`) | 데이터 분석 |
+| DICOM SR | `DicomSRWriter` + `pacs_system` | PACS 저장 |
 
 ---
 
@@ -1182,7 +1240,7 @@ Volume (mL) = Volume (cm³)  // 1 cm³ = 1 mL
 |-----------|-------|
 | Priority | P1 (High) |
 | Source | PRD FR-010 |
-| Dependency | Qt Settings |
+| Dependency | `nlohmann_json`, `PacsConfigManager` |
 
 **Description**: PACS 서버 연결 정보를 관리할 수 있어야 한다.
 
@@ -1193,36 +1251,35 @@ Volume (mL) = Volume (cm³)  // 1 cm³ = 1 mL
 - Port (default: 104)
 - Description (optional)
 
-**Storage**: Qt QSettings (INI 또는 Registry)
+**Storage**: `PacsConfigManager`를 통해 `nlohmann::json` 기반 JSON 설정 파일 영속화
 
 ---
 
 ### 2.12 User Interface
 
-#### SRS-FR-039: Main Window Layout
+#### SRS-FR-039: Web Application Layout
 **Traces to**: PRD FR-011.1 ~ FR-011.6
 
 | Attribute | Value |
 |-----------|-------|
 | Priority | P1 (High) |
 | Source | PRD FR-011 |
-| Dependency | Qt Widgets |
+| Dependency | React 18 / TypeScript / Vite + Zustand (`client/`) |
 
-**Description**: 메인 윈도우 레이아웃을 구성해야 한다.
+**Description**: 브라우저 기반 임상 워크스페이스 레이아웃을 구성해야 한다.
 
 **Components**:
-- **Menu Bar**: File, Edit, View, Tools, Image, Window, Help
-- **Tool Bar**: 자주 사용하는 도구 버튼
-- **Patient Browser**: 환자/연구/시리즈 트리뷰 (왼쪽)
-- **Main Viewport**: 2D/3D 영상 뷰 (중앙)
-- **Properties Panel**: 도구 옵션, 설정 (오른쪽)
-- **Status Bar**: 상태 정보 (하단)
+- **TopBar**: Study/PACS 컨트롤, 레이아웃 프리셋(`1x1`, `2x2`), 내보내기 및 세션 제어
+- **SidePanel (`PatientBrowser` / `SeriesList`)**: 환자/연구/시리즈 탐색 (왼쪽)
+- **Main Viewport (`ViewportGrid` / `RemoteViewport`)**: 오프스크린 2D/3D WebSocket v2 `<canvas>` 뷰 + `MeasurementOverlay` (중앙)
+- **Tool Panels (`Panels`)**: 세그멘테이션, 측정, 4D Flow, 오버레이, 리포트 컨트롤 (오른쪽)
+- **StatusBar**: 활성 스터디, 세션 ID, FPS/지연시간, 커서 HU 텔레메트리 (하단)
 
 **Features**:
-- Qt Docking Widget 기반 패널 구조
-- 레이아웃 저장/복원 (`QSettings`)
-- 다중 모니터 지원 (윈도우 분리)
-- 다크 테마 기본 지원 (Fusion style + custom palette)
+- 반응형 접이식 패널 구조 (`SidePanel`, `ViewportGrid`)
+- 클라이언트 상태 영속화(Zustand 스토어) 및 렌더 세션 복원 (`/api/v1/sessions`)
+- 크로스 플랫폼 최신 브라우저 뷰포트 반응형 지원
+- 다크 임상 테마 기본 지원
 
 ---
 
@@ -1233,7 +1290,7 @@ Volume (mL) = Volume (cm³)  // 1 cm³ = 1 mL
 |-----------|-------|
 | Priority | P1 (High) |
 | Source | PRD FR-011 |
-| Dependency | Qt Shortcuts |
+| Dependency | 브라우저 키보드 이벤트 핸들러 (`client/`) |
 
 **Default Shortcuts**:
 
@@ -1250,6 +1307,84 @@ Volume (mL) = Volume (cm³)  // 1 cm³ = 1 mL
 | Previous Slice | PgUp / Mouse Wheel Up |
 | Toggle Crosshair | C |
 | Toggle Annotations | A |
+
+### 2.13 4D Flow MRI
+
+#### SRS-FR-043: 4D Flow DICOM Parsing
+**Traces to**: PRD FR-014.1, FR-014.2 | **Dependency**: GDCM, `pacs_system`
+
+벤더별(Siemens `(0051,1014)/(0018,9197)`, Philips `(2005,1071)/(0018,9197)`, GE `(0019,10cc)`) 4D Flow MRI DICOM 시리즈를 파싱하여 `(cardiac_phase x velocity_component)` 행렬로 분류하고 Magnitude, Vx, Vy, Vz 및 VENC 값을 추출합니다.
+
+#### SRS-FR-044: Velocity Field Assembly
+**Traces to**: PRD FR-014.3 | **Dependency**: ITK ImageIO, `ComposeImageFilter`
+
+`itk::ImageSeriesReader`와 `itk::ComposeImageFilter`를 사용하여 VENC 스케일링을 적용한 3D 속도 벡터 필드(`itk::VectorImage<float, 3>`)를 심장 위상별로 조립합니다.
+
+#### SRS-FR-045: Phase Correction
+**Traces to**: PRD FR-014.4 | **Dependency**: ITK Statistics, Eigen
+
+속도 앨리어싱 해제(Laplacian 3D phase unwrap, 기본 임계값 `0.8 * VENC`), 2차 다항식 배경 피팅 기반 와전류 보정, 선택적 Maxwell 항 보정을 제공합니다.
+
+#### SRS-FR-046: Flow Visualization
+**Traces to**: PRD FR-014.5 ~ FR-014.8 | **Dependency**: VTK `StreamTracer`, `ParticleTracer`, `Glyph3D`
+
+유선(`vtkStreamTracer` + `vtkTubeFilter`), 경로선(`vtkParticleTracer`), 벡터 글리프(`vtkGlyph3D`) 및 속도 크기/방향/컴포넌트/트리거 시간 컬러 매핑을 지원합니다.
+
+#### SRS-FR-047: Flow Quantification
+**Traces to**: PRD FR-014.12 ~ FR-014.21 | **Dependency**: VTK Cutter, ITK Statistics
+
+단면 유량(`mL/s`), 시간-속도 곡선, 일회박출량 및 역류율, 간략 Bernoulli 압력 구배, 벽 전단 응력(WSS), 진동 전단 지수(OSI), 난류 운동 에너지(TKE)를 산출하고 CSV/PDF로 내보냅니다.
+
+#### SRS-FR-048: Temporal Navigation
+**Traces to**: PRD FR-014.9 ~ FR-014.11 | **Dependency**: C++ `std::chrono`, `WebSocketFrameStreamer` / React 타이머
+
+슬라이딩 윈도우 `PhaseCache`(최대 5위상), LRU 제거 및 백그라운드 프리페치, 1-30 fps Cine 재생(캐시 히트 <=50 ms 전환) 및 REST/WebSocket 상태 이벤트를 제공합니다(Ref: REF-007).
+
+### 2.14 Enhanced DICOM IOD Support
+
+#### SRS-FR-049: Enhanced Multi-Frame DICOM Parser
+**Traces to**: PRD FR-015.1 ~ FR-015.6 | **Dependency**: `pacs_system`, GDCM
+
+Enhanced CT(`1.2.840.10008.5.1.4.1.1.2.1`), Enhanced MR(`1.2.840.10008.5.1.4.1.1.4.1`), Enhanced XA(`1.2.840.10008.5.1.4.1.1.12.1.1`) IOD를 파싱하고 `SharedFunctionalGroupsSequence`/`PerFrameFunctionalGroupsSequence` 및 `DimensionIndexSequence` 기반 프레임 정렬과 Classic DICOM 하위 호환 라우팅을 제공합니다.
+
+### 2.15 Cardiac CT Analysis
+
+#### SRS-FR-050: ECG-Gated Cardiac Phase Separation
+**Traces to**: PRD FR-016.1 ~ FR-016.4 | **Dependency**: SRS-FR-049, SRS-FR-002
+
+`Trigger Time (0018,1060)`, `Cardiac Synchronization Technique (0018,9037)`, `Nominal Percentage (0018,9241)`로 위상을 분리하고 최적 이완기(~75%)/수축기(~40%) 위상을 자동 선택합니다.
+
+#### SRS-FR-051: Coronary CTA Analysis
+**Traces to**: PRD FR-016.5 ~ FR-016.8 | **Dependency**: SRS-FR-050, SRS-FR-012
+
+Frangi vesselness 필터, 최소 경로 추적 및 B-spline 스무딩을 통한 관상동맥 중심선 추출과 Straightened / Cross-sectional / Stretched CPR 뷰 및 협착률 `(1 - Dmin/Dref) * 100%` 측정을 제공합니다.
+
+#### SRS-FR-052: Calcium Scoring
+**Traces to**: PRD FR-016.9 ~ FR-016.12 | **Dependency**: SRS-FR-004
+
+>=130 HU 임계값과 밀도 가중 계수(1~4) 기반 Agatston 점수, 혈관별 점수(LAD/LCx/RCA/LM), 위험도 등급(0, 1-10, 11-100, 101-400, >400) 및 Volume/Mass 점수를 계산합니다.
+
+### 2.16 Cine MRI
+
+#### SRS-FR-053: Cine MRI Temporal Display
+**Traces to**: PRD FR-017.1 ~ FR-017.4 | **Dependency**: SRS-FR-002, SRS-FR-048
+
+`Trigger Time`/`Temporal Position Index` 기반 다중 위상 Cine MRI 감지, SA/2CH/3CH/4CH 뷰 재구성 및 다중 뷰 위상 동기화 재생을 지원합니다.
+
+#### SRS-FR-054: Data Export Service
+**Traces to**: PRD FR-018
+
+NRRD/DICOM 이미지(54.1), STL/OBJ/PLY 3D 메시(54.2), JSON/CSV 측정(54.3), DICOM SR(54.4), EnSight Gold CFD(54.5), MATLAB `.mat` v5(54.6), AVI/MP4/MOV 비디오(54.7), PDF/HTML 리포트(54.8)를 제공합니다.
+
+#### SRS-FR-055: Advanced Segmentation Tools
+**Traces to**: PRD FR-006
+
+중심선 추적(55.1), Level Tracing(55.2), Hollow Tool(55.3), 마스크 스무딩(55.4), 형태학적 슬라이스 보간(55.5), 마스크 불리언 연산(55.6), 스냅샷 기반 무제한 실행 취소/다시 실행(55.7)을 제공합니다.
+
+#### SRS-FR-056: Project Management
+**Traces to**: PRD FR-011
+
+ZIP 기반 `.flo` 프로젝트 포맷 정의(56.1), 환자/DICOM 참조/표시 설정/뷰 상태/속도 필드/마스크 저장(56.2) 및 복원(56.3), 최근 프로젝트 목록(56.4)을 지원합니다.
 
 ---
 
@@ -1268,7 +1403,7 @@ Volume (mL) = Volume (cm³)  // 1 cm³ = 1 mL
 | Measurement | From menu click to first render |
 
 **Implementation Considerations**:
-- 비동기 로딩 (QThread 또는 std::async)
+- 비동기 로딩 (`thread_system` / `std::async`)
 - 프로그레스 바 표시
 - 스트리밍 로딩 (가능한 경우)
 
@@ -1327,6 +1462,36 @@ Volume (mL) = Volume (cm³)  // 1 cm³ = 1 mL
 | Target | ≤ 5 seconds |
 | Condition | No files opened |
 
+#### SRS-NFR-021: 4D Flow Loading Time (Small Dataset)
+**Traces to**: PRD NFR-016 | **Target**: ≤ 5 seconds (`≤ 300 MB`, 예: 128×128×32, 20 phases)
+
+#### SRS-NFR-022: 4D Flow Loading Time (Standard Dataset)
+**Traces to**: PRD NFR-017 | **Target**: ≤ 15 seconds (`300 MB – 2 GB`, 예: 256×256×64, 20 phases)
+
+#### SRS-NFR-023: 4D Flow Loading Time (Large Dataset)
+**Traces to**: PRD NFR-018 | **Target**: ≤ 45 seconds (`2 – 8 GB` 스트리밍 첫 위상 표시)
+
+#### SRS-NFR-024: 4D Flow Memory Management
+**Traces to**: PRD NFR-019 | **Target**: 슬라이딩 윈도우 캐시 활성 시 RAM 내 동시 유지 위상 `≤ 5 phases`
+
+#### SRS-NFR-025: Flow Visualization Frame Rate
+**Traces to**: PRD NFR-020 | **Target**: ≤ 10,000 유선 시드 기준 `≥ 15 FPS`
+
+#### SRS-NFR-026: Velocity Measurement Accuracy
+**Traces to**: PRD FR-014 | **Target**: 해석적 Poiseuille 유동 팬텀 대비 상대 오차 `≤ 2%`
+
+#### SRS-NFR-027: Enhanced DICOM Multi-Frame Parsing Time
+**Traces to**: PRD NFR-021 | **Target**: ≤ 1,000프레임 Enhanced CT/MR IOD 파싱 `≤ 5 seconds`
+
+#### SRS-NFR-028: Cardiac CT Multi-Phase Loading Time
+**Traces to**: PRD NFR-022 | **Target**: 10위상 ECG 게이트 심장 CT 분리 로딩 `≤ 5 seconds`
+
+#### SRS-NFR-029: Calcium Scoring Computation Time
+**Traces to**: PRD NFR-023 | **Target**: Agatston 칼슘 점수 산출 `≤ 2 seconds`
+
+#### SRS-NFR-030: Coronary Centerline Extraction Time
+**Traces to**: PRD NFR-024 | **Target**: 단일 관상동맥 분지 중심선 추출 `≤ 10 seconds`
+
 ---
 
 ### 3.2 Compatibility Requirements
@@ -1336,9 +1501,10 @@ Volume (mL) = Volume (cm³)  // 1 cm³ = 1 mL
 
 | OS | Minimum Version |
 |----|-----------------|
-| macOS | 12 (Monterey) |
-| Windows | 10 (64-bit) |
-| Ubuntu | 20.04 LTS |
+| macOS (Server) | 14 (Sonoma) |
+| Windows (Server) | 10 (64-bit) |
+| Ubuntu (Server) | 20.04 LTS |
+| Web Client | Chromium / Firefox / Safari (ES2020+ 최신 브라우저) |
 
 ---
 
@@ -1461,8 +1627,8 @@ See SRS-FR-003 for supported Transfer Syntax list.
 |-----------|-----------|
 | Rendering | `vtkRenderer`, `vtkRenderWindow` |
 | Volume | `vtkGPUVolumeRayCastMapper`, `vtkVolume` |
-| Surface | `vtkPolyDataMapper`, `vtkActor` |
-| Qt Integration | `QVTKOpenGLNativeWidget` |
+| Surface | `vtkPolyDataMapper`, `vtkActor`, `vtkFlyingEdges3D` |
+| Offscreen Streaming | `OffscreenRenderContext`, `FrameEncoder`, `WebSocketFrameStreamer` |
 
 ---
 
@@ -1479,10 +1645,10 @@ See SRS-FR-003 for supported Transfer Syntax list.
 
 ### 4.2 User Interfaces
 
-#### SRS-IF-004: Main Window UI
+#### SRS-IF-004: Web Client UI & Server API
 **Traces to**: PRD FR-011
 
-See SRS-FR-039 for detailed layout specification.
+워크스페이스 레이아웃 및 `/api/v1/*` + WebSocket v2 스트리밍 명세는 SRS-FR-039를 참조하세요.
 
 ---
 
@@ -1492,9 +1658,9 @@ See SRS-FR-039 for detailed layout specification.
 
 | Requirement | Specification |
 |-------------|---------------|
-| OpenGL | 4.1 Core Profile |
-| Framebuffer | Off-screen rendering support |
-| Multi-monitor | Extended desktop support |
+| OpenGL | 4.1 Core Profile (서버 오프스크린 EGL / OSMesa / Cocoa) |
+| Framebuffer | 오프스크린 GPU/CPU 렌더링 지원 |
+| Browser Display | HTML5 `<canvas>` + WebSocket 바이너리 v2 프레임 디코딩 |
 
 ---
 
@@ -1511,6 +1677,8 @@ See SRS-FR-039 for detailed layout specification.
 | MRI | MR Image Storage | Required |
 | DR | Digital X-Ray Image Storage | Required |
 | CR | Computed Radiography Image Storage | Required |
+| CT (Enhanced) | Enhanced CT Image Storage | Required |
+| MRI (Enhanced) | Enhanced MR Image Storage | Required |
 | Secondary Capture | Secondary Capture Image Storage | Required |
 
 ---
@@ -1537,11 +1705,12 @@ See SRS-FR-039 for detailed layout specification.
 
 | Component | Technology |
 |-----------|------------|
-| Language | C++20 |
+| Language | C++23 (`std::expected`) |
 | Build System | CMake 3.20+ |
-| GUI Framework | Qt 6.5+ |
+| Server API | Crow `v1.3.5` + standalone Asio `asio-1-30-2` |
+| Web Client | React `18.3.1` + TypeScript `5.5.3` + Vite `8.4.2` |
 | Image Processing | ITK 5.4+ |
-| Visualization | VTK 9.3+ |
+| Visualization | VTK 9.3+ (오프스크린, `vtkFlyingEdges3D`) |
 | DICOM Processing | pacs_system (kcenon ecosystem) |
 
 ---
@@ -1550,8 +1719,8 @@ See SRS-FR-039 for detailed layout specification.
 
 | Standard | Application |
 |----------|-------------|
-| C++ Core Guidelines | General C++ |
-| Qt Coding Style | Qt-specific code |
+| C++ Core Guidelines | C++23 서버 및 서비스 라이브러리 |
+| TypeScript / React ESLint | 브라우저 웹 클라이언트 (`client/`) |
 | pacs_system conventions | DICOM handling |
 
 ---
@@ -1587,13 +1756,14 @@ See SRS-FR-039 for detailed layout specification.
 | FR-003.4 | Window/Level | SRS-FR-009 |
 | FR-003.5 | Oblique 리슬라이스 | SRS-FR-010 |
 | FR-003.6 | Thick Slab | SRS-FR-011 |
-| FR-004.1 | Marching Cubes | SRS-FR-012 |
+| FR-004.1 | `vtkFlyingEdges3D` 등표면 추출 | SRS-FR-012 |
 | FR-004.2 | 임계값 표면 생성 | SRS-FR-012 |
 | FR-004.3 | 스무딩/데시메이션 | SRS-FR-013 |
 | FR-004.4 | 다중 표면 렌더링 | SRS-FR-014 |
 | FR-004.5 | STL/PLY 내보내기 | SRS-FR-015 |
 | FR-005.1 | Gaussian Smoothing | SRS-FR-016 |
 | FR-005.2 | Anisotropic Diffusion | SRS-FR-017 |
+| FR-005.3 | Histogram Equalization | SRS-FR-041 |
 | FR-005.4 | N4 Bias Correction | SRS-FR-018 |
 | FR-005.5 | Isotropic Resampling | SRS-FR-019 |
 | FR-006.1 | 수동 임계값 분할 | SRS-FR-020 |
@@ -1601,6 +1771,7 @@ See SRS-FR-039 for detailed layout specification.
 | FR-006.3 | Region Growing | SRS-FR-021 |
 | FR-006.4 | Confidence Connected | SRS-FR-021 |
 | FR-006.5 | Level Set | SRS-FR-022 |
+| FR-006.6 | Watershed Segmentation | SRS-FR-042 |
 | FR-006.7~12 | 수동 분할 도구 | SRS-FR-023 |
 | FR-006.13~18 | 다중 레이블 | SRS-FR-024 |
 | FR-006.19~25 | 형태학적 후처리 | SRS-FR-025 |
@@ -1618,6 +1789,25 @@ See SRS-FR-039 for detailed layout specification.
 | FR-010.4 | C-STORE SCP | SRS-FR-037 |
 | FR-010.5 | PACS 설정 | SRS-FR-038 |
 | FR-011.1~6 | UI 요구사항 | SRS-FR-039, SRS-FR-040 |
+| FR-014.1~2 | 4D Flow DICOM 파싱 | SRS-FR-043 |
+| FR-014.3 | 속도 필드 조립 | SRS-FR-044 |
+| FR-014.4 | 위상 보정 | SRS-FR-045 |
+| FR-014.5~8 | 혈류 시각화 | SRS-FR-046 |
+| FR-014.9~11 | 시간축 탐색 | SRS-FR-048 |
+| FR-014.12~15 | 혈류 정량 분석 (기본) | SRS-FR-047 |
+| FR-014.16~19 | 고급 혈류역학 분석 | SRS-FR-047 |
+| FR-014.20~21 | 혈류 내보내기/리포팅 | SRS-FR-047 |
+| FR-015.1~6 | Enhanced DICOM IOD 파싱 | SRS-FR-049 |
+| FR-016.1~4 | ECG 게이트 심장 위상 분리 | SRS-FR-050 |
+| FR-016.5~8 | 관상동맥 CTA 분석 | SRS-FR-051 |
+| FR-016.9~12 | 칼슘 스코어링 | SRS-FR-052 |
+| FR-016.13~14 | 심장 기능 평가 (EF) | SRS-FR-050 |
+| FR-017.1~4 | Cine MRI 시간축 표시 | SRS-FR-053 |
+| FR-018.1~2 | 데이터 내보내기 (이미지, 메시) | SRS-FR-054 |
+| FR-018.3 | 측정 데이터 직렬화 | SRS-FR-054 |
+| FR-018.4~5 | CFD 및 연구용 내보내기 | SRS-FR-054 |
+| FR-018.6 | 비디오 내보내기 | SRS-FR-054 |
+| FR-018.7 | 의료 리포트 생성 | SRS-FR-054 |
 | NFR-001 | 로딩 시간 | SRS-NFR-001 |
 | NFR-002 | 렌더링 FPS | SRS-NFR-002 |
 | NFR-003 | 슬라이스 전환 응답 | SRS-NFR-003 |
@@ -1633,6 +1823,15 @@ See SRS-FR-039 for detailed layout specification.
 | NFR-013 | 익명화 | SRS-NFR-013 |
 | NFR-014 | TLS 암호화 | SRS-NFR-014 |
 | NFR-015 | 설정 암호화 | SRS-NFR-015 |
+| NFR-016 | 4D Flow 로딩 (≤300 MB) | SRS-NFR-021 |
+| NFR-017 | 4D Flow 로딩 (300 MB–2 GB) | SRS-NFR-022 |
+| NFR-018 | 4D Flow 로딩 (2–8 GB) | SRS-NFR-023 |
+| NFR-019 | 4D Flow 메모리 (슬라이딩 윈도우) | SRS-NFR-024 |
+| NFR-020 | 4D Flow 유선 렌더링 | SRS-NFR-025 |
+| NFR-021 | Enhanced DICOM 다중 프레임 파싱 | SRS-NFR-027 |
+| NFR-022 | 심장 CT 다중 위상 로딩 | SRS-NFR-028 |
+| NFR-023 | 칼슘 스코어링 연산 | SRS-NFR-029 |
+| NFR-024 | 관상동맥 중심선 추출 | SRS-NFR-030 |
 
 ### 7.2 SRS to Reference Document Traceability
 
@@ -1642,10 +1841,23 @@ See SRS-FR-039 for detailed layout specification.
 | SRS-FR-005~007 | REF-002 |
 | SRS-FR-008~011 | REF-002 |
 | SRS-FR-012~015 | REF-002 |
-| SRS-FR-016~019 | REF-001, REF-004 |
-| SRS-FR-020~025 | REF-001, REF-004 |
+| SRS-FR-016~019, SRS-FR-041 | REF-001, REF-004 |
+| SRS-FR-020~025, SRS-FR-042 | REF-001, REF-004 |
 | SRS-FR-026~030 | REF-002, REF-004 |
 | SRS-FR-034~037 | REF-005 |
+| SRS-FR-043~044 | REF-001, REF-004 |
+| SRS-FR-045 | REF-001 |
+| SRS-FR-046 | REF-002 |
+| SRS-FR-047 | REF-001, REF-002 |
+| SRS-FR-048 | REF-004, REF-007 |
+| SRS-FR-049 | REF-004, REF-005 |
+| SRS-FR-050 | REF-004 |
+| SRS-FR-051 | REF-001, REF-002 |
+| SRS-FR-052 | REF-004 |
+| SRS-FR-053 | REF-004 |
+| SRS-FR-054 | REF-004, REF-005 |
+| SRS-FR-055 | REF-001 |
+| SRS-FR-056 | — |
 
 ---
 
@@ -1659,7 +1871,7 @@ See SRS-FR-039 for detailed layout specification.
 | Coronal | XZ 평면 (Front view) |
 | Sagittal | YZ 평면 (Side view) |
 | Isosurface | 특정 값을 가지는 3D 등값면 |
-| Marching Cubes | 등표면 추출 알고리즘 |
+| `vtkFlyingEdges3D` | 병렬 등표면 추출 알고리즘 (Marching Cubes 대체) |
 | Ray Casting | 볼륨 렌더링 기법 |
 | Transfer Function | 스칼라 값을 색상/투명도로 매핑하는 함수 |
 | Voxel | 3D 픽셀 (Volume Element) |
@@ -1685,6 +1897,11 @@ See SRS-FR-039 for detailed layout specification.
 | 0.1.0 | 2025-12-31 | Development Team | Initial SRS |
 | 0.2.0 | 2025-12-31 | Development Team | Added segmentation (SRS-FR-020~025), measurement (SRS-FR-026~030), ROI management (SRS-FR-031) |
 | 0.3.0 | 2026-02-11 | Development Team | Replaced DCMTK with pacs_system for DICOM network operations; version sync with build system |
+| 0.4.0 | 2026-02-11 | Development Team | SRS-FR-041, SRS-FR-042 추가 및 PRD 추적성 누락 보완 |
+| 0.5.0 | 2026-02-11 | Development Team | SRS-FR-043~048 (4D Flow MRI) 및 SRS-NFR-021~026 추가 |
+| 0.6.0 | 2026-02-12 | Development Team | SRS-FR-049~053 (Enhanced DICOM, Cardiac CT, Cine MRI) 및 SRS-NFR-027~030 추가 |
+| 0.7.0 | 2026-02-20 | Development Team | SRS-FR-054 (Data Export), SRS-FR-055 (Advanced Segmentation), SRS-FR-056 (Project Management) 추가 |
+| 0.3.0 | 2026-12-21 | Development Team | `CMakeLists.txt`(`0.3.0`) 기준으로 문서 버전 통일 및 EN/KR 완전 동기화; 명세를 헤드리스 Crow C++23 + React 18 웹 클라이언트 + `vtkFlyingEdges3D` + `nlohmann::json` 기준으로 현행화 |
 
 ---
 

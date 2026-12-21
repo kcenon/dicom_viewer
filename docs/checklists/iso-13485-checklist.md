@@ -1,9 +1,11 @@
 ---
-doc_id: DV-CHK-13485
-doc_version: 0.1.0
-doc_date: 2026-10-03
-doc_status: Draft
-product: dicom_viewer
+doc_id: "DCV-QUAL-001"
+doc_title: "ISO 13485 Quality Management Checklist"
+doc_version: "0.3.0"
+doc_date: "2026-10-03"
+doc_status: "Draft"
+project: "dicom_viewer"
+category: "QUAL"
 ---
 
 # ISO 13485 quality management checklist

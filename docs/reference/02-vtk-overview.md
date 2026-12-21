@@ -1,3 +1,13 @@
+---
+doc_id: "DCV-GUID-007"
+doc_title: "VTK Overview and Architecture"
+doc_version: "0.3.0"
+doc_date: "2026-12-21"
+doc_status: "Released"
+project: "dicom_viewer"
+category: "GUID"
+---
+
 # VTK (Visualization Toolkit) Overview and Architecture
 
 > **Architecture Update Notice (PR #542):** `dicom_viewer` migrated from the originally planned Qt6 desktop UI to a **Headless C++ Rendering Server** (`server/`, Crow REST + WebSocket) paired with a **React 18 / TypeScript / Vite Web Client** (`client/`). Qt6 is no longer a dependency; Qt6 sections below are retained for historical reference. See [docs/ARCHITECTURE.md](../ARCHITECTURE.md) for the current architecture.
@@ -40,7 +50,7 @@
 |---------|-------------|
 | **3D Rendering** | High-quality rendering based on OpenGL |
 | **Volume Rendering** | Ray Casting with GPU acceleration |
-| **Surface Rendering** | Marching Cubes, Isosurface extraction |
+| **Surface Rendering** | `vtkFlyingEdges3D`, Isosurface extraction |
 | **Interactive Widgets** | Widget library for 3D manipulation |
 | **Multi-Platform** | Windows, Linux, macOS, Web (WebAssembly) |
 
@@ -105,7 +115,7 @@ vtkObjectBase
 │   │   │   ├── vtkDICOMImageReader   // DICOM reading
 │   │   │   └── vtkImageGaussianSmooth
 │   │   ├── vtkPolyDataAlgorithm      // Polygon processing
-│   │   │   ├── vtkMarchingCubes      // Isosurface extraction
+│   │   │   ├── vtkFlyingEdges3D      // Parallel isosurface extraction
 │   │   │   └── vtkContourFilter
 │   │   └── vtkVolumeMapper           // Volume rendering
 │   │
@@ -274,25 +284,25 @@ interactor->Start();
 
 ## 4. Surface Rendering
 
-### 4.1 Marching Cubes Algorithm
+### 4.1 `vtkFlyingEdges3D` Isosurface Extraction
 
-The most widely used algorithm for isosurface extraction:
+Parallel structured-grid isosurface extraction used in `dicom_viewer` (`SurfaceRenderer`, `MeshExporter`, `VolumeCalculator`):
 
 ```cpp
-#include <vtkMarchingCubes.h>
+#include <vtkFlyingEdges3D.h>
 #include <vtkPolyDataMapper.h>
 #include <vtkActor.h>
 
-// Extract isosurface with Marching Cubes
-auto marchingCubes = vtkSmartPointer<vtkMarchingCubes>::New();
-marchingCubes->SetInputConnection(reader->GetOutputPort());
-marchingCubes->SetValue(0, 400);  // Bone threshold in CT (HU)
-marchingCubes->ComputeNormalsOn();
-marchingCubes->ComputeGradientsOff();
+// Extract isosurface with vtkFlyingEdges3D (requires volume dimensions >= 2 per axis)
+auto flyingEdges = vtkSmartPointer<vtkFlyingEdges3D>::New();
+flyingEdges->SetInputConnection(reader->GetOutputPort());
+flyingEdges->SetValue(0, 400);  // Bone threshold in CT (HU)
+flyingEdges->ComputeNormalsOn();
+flyingEdges->ComputeGradientsOff();
 
 // Smoothing (optional)
 auto smoother = vtkSmartPointer<vtkSmoothPolyDataFilter>::New();
-smoother->SetInputConnection(marchingCubes->GetOutputPort());
+smoother->SetInputConnection(flyingEdges->GetOutputPort());
 smoother->SetNumberOfIterations(50);
 smoother->SetRelaxationFactor(0.1);
 
@@ -511,40 +521,30 @@ std::string studyDate = meta->Get(DC::StudyDate).AsString();
 
 ---
 
-## 8. Qt Integration
+## 8. Offscreen Rendering Integration
 
-### 8.1 QVTKOpenGLNativeWidget
+### 8.1 Headless `vtkRenderWindow` (`OffscreenRenderContext`)
 
 ```cpp
-#include <QVTKOpenGLNativeWidget.h>
-#include <vtkGenericOpenGLRenderWindow.h>
+#include <vtkRenderWindow.h>
+#include <vtkRenderer.h>
+#include <vtkWindowToImageFilter.h>
 
-class DicomViewer : public QMainWindow
+class HeadlessViewerContext
 {
-    Q_OBJECT
 public:
-    DicomViewer(QWidget* parent = nullptr)
+    void initialize(int width, int height)
     {
-        // Qt widget setup
-        m_vtkWidget = new QVTKOpenGLNativeWidget(this);
-        setCentralWidget(m_vtkWidget);
+        m_renderWindow = vtkSmartPointer<vtkRenderWindow>::New();
+        m_renderWindow->SetOffScreenRendering(true);  // Metal on macOS, EGL/OSMesa on Linux
+        m_renderWindow->SetSize(width, height);
 
-        // VTK render window
-        auto renderWindow = vtkSmartPointer<vtkGenericOpenGLRenderWindow>::New();
-        m_vtkWidget->setRenderWindow(renderWindow);
-
-        // Add renderer
         m_renderer = vtkSmartPointer<vtkRenderer>::New();
-        renderWindow->AddRenderer(m_renderer);
-
-        // Setup interactor
-        auto interactor = m_vtkWidget->interactor();
-        auto style = vtkSmartPointer<vtkInteractorStyleTrackballCamera>::New();
-        interactor->SetInteractorStyle(style);
+        m_renderWindow->AddRenderer(m_renderer);
     }
 
 private:
-    QVTKOpenGLNativeWidget* m_vtkWidget;
+    vtkSmartPointer<vtkRenderWindow> m_renderWindow;
     vtkSmartPointer<vtkRenderer> m_renderer;
 };
 ```
@@ -552,22 +552,19 @@ private:
 ### 8.2 CMake Configuration
 
 ```cmake
-find_package(Qt6 REQUIRED COMPONENTS Widgets OpenGLWidgets)
 find_package(VTK REQUIRED COMPONENTS
     CommonCore
     CommonDataModel
+    FiltersCore
     IOImage
     IOXML
     InteractionStyle
     RenderingCore
     RenderingOpenGL2
     RenderingVolumeOpenGL2
-    GUISupportQt
 )
 
 target_link_libraries(dicom_viewer PRIVATE
-    Qt6::Widgets
-    Qt6::OpenGLWidgets
     ${VTK_LIBRARIES}
 )
 
@@ -648,12 +645,9 @@ find_package(VTK REQUIRED COMPONENTS
     # Interaction
     InteractionStyle
     InteractionWidgets
-
-    # (Optional) Qt integration
-    GUISupportQt
 )
 
-add_executable(dicom_viewer main.cpp)
+add_executable(dicom_viewer server/src/main.cpp)
 target_link_libraries(dicom_viewer PRIVATE ${VTK_LIBRARIES})
 vtk_module_autoinit(TARGETS dicom_viewer MODULES ${VTK_LIBRARIES})
 ```
