@@ -1,250 +1,119 @@
+---
+doc_id: "DCV-ARCH-008"
+doc_title: "DICOM Viewer - 소프트웨어 설계 명세서 (SDS)"
+doc_version: "0.3.0"
+doc_date: "2026-12-21"
+doc_status: "Accepted"
+project: "dicom_viewer"
+category: "ARCH"
+---
+
 # DICOM Viewer - Software Design Specification (SDS)
 
-> **아키텍처 변경 안내 (PR #542):** `dicom_viewer`는 초기 기획된 Qt6 데스크톱 UI에서 **헤드리스 C++ 렌더링 서버**(`server/`, Crow REST + WebSocket)와 **React 18 / TypeScript / Vite 웹 클라이언트**(`client/`) 구조로 전환되었습니다. Qt6는 더 이상 빌드 의존성이 아니며, 아래 문서의 Qt6 서술은 설계 이력 추적용으로 보존됩니다. 현행 구조는 [README.kr.md](../README.kr.md) 및 [docs/ARCHITECTURE.kr.md](ARCHITECTURE.kr.md)를 참조하세요.
+> **Language:** [English](SDS.md) | **한국어**
 
 > **Version**: 0.3.0
 > **Created**: 2025-12-31
-> **Last Updated**: 2026-02-11
-> **Status**: Draft (Pre-release)
+> **Last Updated**: 2026-12-21
+> **Status**: Accepted
 > **Author**: Development Team
-> **Based on**: [SRS v0.3.0](SRS.md), [PRD v0.3.0](PRD.md)
+> **Based on**: [SRS v0.3.0](SRS.kr.md), [PRD v0.3.0](PRD.kr.md)
 
 ---
 
-## Document Information
+## 문서 정보
 
-### Revision History
+### 변경 이력
 
 | Version | Date | Author | Description |
 |---------|------|--------|-------------|
 | 0.1.0 | 2025-12-31 | Development Team | Initial SDS based on SRS 0.1.0 |
 | 0.2.0 | 2025-12-31 | Development Team | Added segmentation and measurement module design |
 | 0.3.0 | 2026-02-11 | Development Team | Replaced DCMTK with pacs_system for DICOM network operations; version sync with build system |
+| 0.4.0 | 2026-02-11 | Development Team | Fixed SRS-FR traceability references; aligned with SRS v0.4.0 |
+| 0.5.0 | 2026-02-11 | Development Team | Added SDS-MOD-007 Flow Analysis Module with 4D Flow MRI support |
+| 0.6.0 | 2026-02-12 | Development Team | Added SDS-MOD-008 (Enhanced DICOM Module, 4 components), SDS-MOD-009 (Cardiac CT Analysis Module, 5 components); updated traceability matrices for SRS-FR-049~053 |
+| 0.7.0 | 2026-02-20 | Development Team | Updated implementation statuses for MOD-007/008/009 to Implemented; added SDS-MOD-010 Export Service Module (8 components); expanded MOD-002 with advanced segmentation tools, MOD-003 with hemodynamic renderers, MOD-006 with 20 additional UI components; updated traceability matrices |
+| 0.3.0 | 2026-12-21 | Development Team | `CMakeLists.txt`(`0.3.0`) 기준으로 버전 통일 및 EN/KR 완전 동기화; 13개 아키텍처/모듈/시퀀스 다이어그램을 선언적 Light/Dark SVG로 마이그레이션; 헤드리스 Crow C++23 + React 18 웹 클라이언트 + `vtkFlyingEdges3D` 명세 현행화 |
 
-### Referenced Documents
+### 참조 문서
 
 | Document ID | Title | Location |
 |-------------|-------|----------|
-| PRD-001 | Product Requirements Document | [PRD.md](PRD.md) |
-| SRS-001 | Software Requirements Specification | [SRS.md](SRS.md) |
-| REF-001 | ITK Overview | [reference/01-itk-overview.md](reference/01-itk-overview.md) |
-| REF-002 | VTK Overview | [reference/02-vtk-overview.md](reference/02-vtk-overview.md) |
-| REF-003 | ITK-VTK Integration | [reference/03-itk-vtk-integration.md](reference/03-itk-vtk-integration.md) |
-| REF-004 | DICOM Pipeline | [reference/04-dicom-pipeline.md](reference/04-dicom-pipeline.md) |
-| REF-005 | PACS Integration | [reference/05-pacs-integration.md](reference/05-pacs-integration.md) |
-| REF-006 | GUI Framework Comparison | [reference/06-gui-framework-comparison.md](reference/06-gui-framework-comparison.md) |
-| REF-007 | Remote Visualization | [reference/07-remote-visualization.md](reference/07-remote-visualization.md) |
+| PRD-001 | Product Requirements Document | [PRD.md](PRD.kr.md) |
+| SRS-001 | Software Requirements Specification | [SRS.md](SRS.kr.md) |
+| REF-001 | ITK Overview | [reference/01-itk-overview.md](reference/01-itk-overview.kr.md) |
+| REF-002 | VTK Overview | [reference/02-vtk-overview.md](reference/02-vtk-overview.kr.md) |
+| REF-003 | ITK-VTK Integration | [reference/03-itk-vtk-integration.md](reference/03-itk-vtk-integration.kr.md) |
+| REF-004 | DICOM Pipeline | [reference/04-dicom-pipeline.md](reference/04-dicom-pipeline.kr.md) |
+| REF-005 | PACS Integration | [reference/05-pacs-integration.md](reference/05-pacs-integration.kr.md) |
+| REF-006 | GUI 프레임워크 비교 (아카이브) | [archive/06-gui-framework-comparison.md](archive/06-gui-framework-comparison.kr.md) |
+| REF-007 | Remote Visualization | [reference/07-remote-visualization.md](reference/07-remote-visualization.kr.md) |
 
-### Design Element ID Convention
+### 설계 요소 ID 규칙
 
-- **SDS-ARCH-XXX**: Architectural Design (아키텍처 설계)
-- **SDS-MOD-XXX**: Module Design (모듈 설계)
-- **SDS-CLS-XXX**: Class Design (클래스 설계)
-- **SDS-IF-XXX**: Interface Design (인터페이스 설계)
-- **SDS-DATA-XXX**: Data Design (데이터 설계)
-- **SDS-SEQ-XXX**: Sequence Design (시퀀스 설계)
+- **SDS-ARCH-XXX**: Architectural Design
+- **SDS-MOD-XXX**: Module Design
+- **SDS-CLS-XXX**: Class Design
+- **SDS-IF-XXX**: Interface Design
+- **SDS-DATA-XXX**: Data Design
+- **SDS-SEQ-XXX**: Sequence Design
 
 ---
 
-## 1. Introduction
+## 1. 개요
 
-### 1.1 Purpose
+### 1.1 목적
 
-본 문서는 DICOM Viewer 소프트웨어의 상세 설계 명세서(SDS)입니다. SRS에서 정의된 소프트웨어 요구사항을 구현하기 위한 아키텍처, 모듈, 클래스, 인터페이스 및 데이터 설계를 제공합니다.
+본 문서는 DICOM Viewer 소프트웨어의 상세 소프트웨어 설계 명세서(SDS)입니다. SRS에 정의된 소프트웨어 요구사항을 구현하기 위한 아키텍처, 모듈, 클래스, 인터페이스 및 데이터 설계를 제공합니다.
 
-### 1.2 Scope
+### 1.2 범위
 
-이 문서는 다음 설계 측면을 다룹니다:
+본 문서는 다음 설계 영역을 다룹니다:
 - 시스템 아키텍처 설계
-- 모듈별 상세 설계
+- 상세 모듈 설계
 - 클래스 다이어그램 및 관계
 - 인터페이스 정의
 - 데이터 구조 및 흐름
 - 시퀀스 다이어그램
-- PRD/SRS와의 추적성 매트릭스
+- PRD/SRS 요구사항 추적성 매트릭스
 
-### 1.3 Design Principles
+### 1.3 설계 원칙
 
 | 원칙 | 설명 | 적용 |
-|------|------|------|
-| **Separation of Concerns** | 관심사 분리 | 레이어 아키텍처, MVC 패턴 |
-| **Dependency Injection** | 의존성 주입 | 서비스 레이어 |
-| **Interface Segregation** | 인터페이스 분리 | 작은 단위 인터페이스 |
-| **Open/Closed** | 개방-폐쇄 원칙 | 확장 가능한 플러그인 구조 |
-| **Single Responsibility** | 단일 책임 | 클래스별 명확한 역할 |
+|-----------|-------------|-------------|
+| **Separation of Concerns** | 책임 분리 | 계층형 아키텍처, Server-Client 분리 |
+| **Dependency Injection** | 의존성 주입 | 서비스 레이어 및 저장소 추상화 |
+| **Interface Segregation** | 인터페이스 분리 | 작고 집중된 인터페이스 |
+| **Open/Closed** | 확장에는 열리고 수정에는 닫힘 | Strategy 패턴 기반 벤더 파서/내보내기 |
+| **Single Responsibility** | 클래스당 단일 책임 | 14개 모듈별 명확한 역할 분리 |
 
 ---
 
-## 2. Architectural Design
+## 2. 아키텍처 설계
 
 ### SDS-ARCH-001: System Architecture Overview
 
 **Traces to**: SRS System Overview, PRD Section 6
 
-> **Note**: 다이어그램은 **Mermaid 형식**(GitHub/GitLab 자동 렌더링)과 **ASCII 형식**(범용 호환성)을 모두 제공합니다.
-
-#### Mermaid Version (Auto-rendered in GitHub/GitLab)
-
-```mermaid
-%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#e1f5fe', 'primaryTextColor': '#01579b', 'primaryBorderColor': '#0288d1', 'lineColor': '#0288d1', 'secondaryColor': '#fff3e0', 'tertiaryColor': '#f3e5f5'}}}%%
-flowchart TB
-    subgraph PresentationLayer["🖥️ Presentation Layer (Qt6)"]
-        direction LR
-        MainWindow["MainWindow<br/>• Menu Bar<br/>• Tool Bar<br/>• Status Bar"]
-        ViewportWidget["ViewportWidget<br/>• 3D Viewport<br/>• MPR Views<br/>• 2D View"]
-        ToolsPanel["ToolsPanel<br/>• Preset Panel<br/>• Measure Panel<br/>• Segment Panel"]
-        PatientBrowser["PatientBrowser"]
-        PACSQueryDlg["PACSQueryDlg"]
-        SettingsDlg["SettingsDlg"]
-    end
-
-    subgraph ControllerLayer["⚙️ Controller Layer (stub — 미구현)"]
-        direction LR
-        ViewerController["ViewerController"]
-        LoadingCtrl["LoadingController"]
-        RenderCtrl["RenderingController"]
-        ToolCtrl["ToolController"]
-        ViewerController --- LoadingCtrl
-        ViewerController --- RenderCtrl
-        ViewerController --- ToolCtrl
-    end
-
-    subgraph ServiceLayer["🔧 Service Layer (직접 컴포넌트 접근)"]
-        direction LR
-        ImageServices["Image Services<br/>• DicomLoader<br/>• SeriesBuilder<br/>• ImageConverter"]
-        RenderServices["Render Services<br/>• VolumeRenderer<br/>• SurfaceRenderer<br/>• MPRRenderer"]
-        MeasureServices["Measurement Services<br/>• LinearMeasurementTool<br/>• AreaMeasurementTool<br/>• ROIStatistics"]
-        PACSServices["PACS Services<br/>• DicomFindSCU<br/>• DicomMoveSCU<br/>• DicomStoreSCP"]
-    end
-
-    subgraph DataLayer["💾 Data Layer"]
-        direction LR
-        ImageData["ImageData<br/>• ITK Image<br/>• VTK Image"]
-        DicomData["DicomData<br/>• pacs_system<br/>• Dataset"]
-        MetaData["MetaData<br/>• Patient/Study<br/>• Series"]
-        SegmentData["SegmentData<br/>• LabelMap<br/>• ROI"]
-    end
-
-    subgraph ExternalLayer["📚 External Libraries"]
-        direction LR
-        pacs_system["pacs_system<br/>DICOM Core"]
-        ITK["ITK<br/>Processing"]
-        VTK["VTK<br/>Visualization"]
-        Qt6["Qt6<br/>GUI Framework"]
-    end
-
-    PresentationLayer --> ControllerLayer
-    ControllerLayer --> ServiceLayer
-    ServiceLayer --> DataLayer
-    DataLayer --> ExternalLayer
-
-    style PresentationLayer fill:#e3f2fd,stroke:#1976d2
-    style ControllerLayer fill:#fff3e0,stroke:#f57c00
-    style ServiceLayer fill:#e8f5e9,stroke:#388e3c
-    style DataLayer fill:#fce4ec,stroke:#c2185b
-    style ExternalLayer fill:#f3e5f5,stroke:#7b1fa2
-```
-
-#### ASCII Version (Universal Compatibility)
-
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                       DICOM Viewer System Architecture                        │
-├─────────────────────────────────────────────────────────────────────────────┤
-│                                                                               │
-│  ┌─────────────────────────────────────────────────────────────────────────┐│
-│  │                        Presentation Layer (Qt6)                          ││
-│  │                                                                           ││
-│  │  ┌───────────────┐  ┌────────────────┐  ┌────────────────┐              ││
-│  │  │  MainWindow   │  │ ViewportWidget │  │   ToolsPanel   │              ││
-│  │  │               │  │                │  │                │              ││
-│  │  │ • Menu Bar    │  │ • 3D Viewport  │  │ • Preset Panel │              ││
-│  │  │ • Tool Bar    │  │ • MPR Views    │  │ • Measure Panel│              ││
-│  │  │ • Status Bar  │  │ • 2D View      │  │ • Segment Panel│              ││
-│  │  │ • Dock Areas  │  │ (QVTK Widget)  │  │ • ROI Panel    │              ││
-│  │  └───────────────┘  └────────────────┘  └────────────────┘              ││
-│  │                                                                           ││
-│  │  ┌───────────────┐  ┌────────────────┐  ┌────────────────┐              ││
-│  │  │PatientBrowser │  │ PACSQueryDlg   │  │  SettingsDlg   │              ││
-│  │  └───────────────┘  └────────────────┘  └────────────────┘              ││
-│  │                                                                           ││
-│  └─────────────────────────────────────────────────────────────────────────┘│
-│                                      │                                        │
-│                                      ↓                                        │
-│  ┌─────────────────────────────────────────────────────────────────────────┐│
-│  │                       Controller Layer                                    ││
-│  │                                                                           ││
-│  │  ┌───────────────────────────────────────────────────────────────────┐  ││
-│  │  │                      ViewerController                              │  ││
-│  │  │                                                                     │  ││
-│  │  │  ┌──────────────┐ ┌──────────────┐ ┌──────────────┐ ┌────────────┐│  ││
-│  │  │  │   Loading    │ │  Rendering   │ │    Tool      │ │  Network   ││  ││
-│  │  │  │  Controller  │ │  Controller  │ │  Controller  │ │ Controller ││  ││
-│  │  │  └──────────────┘ └──────────────┘ └──────────────┘ └────────────┘│  ││
-│  │  └───────────────────────────────────────────────────────────────────┘  ││
-│  │                                                                           ││
-│  └─────────────────────────────────────────────────────────────────────────┘│
-│                                      │                                        │
-│                                      ↓                                        │
-│  ┌─────────────────────────────────────────────────────────────────────────┐│
-│  │                         Service Layer                                     ││
-│  │                                                                           ││
-│  │  ┌─────────────┐ ┌─────────────┐ ┌─────────────┐ ┌───────────────────┐  ││
-│  │  │   Image     │ │   Render    │ │ Measurement │ │    Network        │  ││
-│  │  │   Service   │ │   Service   │ │   Service   │ │    Service        │  ││
-│  │  │             │ │             │ │             │ │                   │  ││
-│  │  │ • Loading   │ │ • Volume    │ │ • Distance  │ │ • C-FIND          │  ││
-│  │  │ • Preproc   │ │ • Surface   │ │ • Area/Vol  │ │ • C-MOVE          │  ││
-│  │  │ • Segment   │ │ • MPR       │ │ • Statistics│ │ • C-STORE         │  ││
-│  │  │ • Convert   │ │ • 2D View   │ │ • ROI Mgmt  │ │ • Echo            │  ││
-│  │  └─────────────┘ └─────────────┘ └─────────────┘ └───────────────────┘  ││
-│  │                                                                           ││
-│  └─────────────────────────────────────────────────────────────────────────┘│
-│                                      │                                        │
-│                                      ↓                                        │
-│  ┌─────────────────────────────────────────────────────────────────────────┐│
-│  │                           Data Layer                                      ││
-│  │                                                                           ││
-│  │  ┌─────────────┐ ┌─────────────┐ ┌─────────────┐ ┌───────────────────┐  ││
-│  │  │  ImageData  │ │  DicomData  │ │  MetaData   │ │  SegmentData      │  ││
-│  │  │             │ │             │ │             │ │                   │  ││
-│  │  │ • ITK Image │ │ • pacs_sys  │ │ • Patient   │ │ • LabelMap        │  ││
-│  │  │ • VTK Image │ │   Dataset   │ │ • Study     │ │ • ROI Collection  │  ││
-│  │  │ • Bridge    │ │             │ │ • Series    │ │ • Measurements    │  ││
-│  │  └─────────────┘ └─────────────┘ └─────────────┘ └───────────────────┘  ││
-│  │                                                                           ││
-│  └─────────────────────────────────────────────────────────────────────────┘│
-│                                      │                                        │
-│                                      ↓                                        │
-│  ┌─────────────────────────────────────────────────────────────────────────┐│
-│  │                      External Libraries Layer                             ││
-│  │                                                                           ││
-│  │  ┌─────────────┐ ┌─────────────┐ ┌─────────────┐ ┌───────────────────┐  ││
-│  │  │ pacs_system │ │     ITK     │ │     VTK     │ │       Qt6         │  ││
-│  │  │             │ │             │ │             │ │                   │  ││
-│  │  │ DICOM Core  │ │ Processing  │ │ Visualiz.   │ │ GUI Framework     │  ││
-│  │  │ Network     │ │ Segmentation│ │ Rendering   │ │ Widgets           │  ││
-│  │  │ Codecs      │ │ Registration│ │ Interaction │ │ OpenGL            │  ││
-│  │  └─────────────┘ └─────────────┘ └─────────────┘ └───────────────────┘  ││
-│  │                                                                           ││
-│  └─────────────────────────────────────────────────────────────────────────┘│
-│                                                                               │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/sds-arch-001-system-overview-dark.svg">
+  <img src="assets/diagrams/sds-arch-001-system-overview.svg" alt="SDS-ARCH-001 System Architecture Overview">
+</picture>
 
 ---
 
 ### SDS-ARCH-002: Layer Responsibilities
 
-**Traces to**: SRS-FR-001 through SRS-FR-050
+**Traces to**: SRS-FR-001 through SRS-FR-048
 
 | Layer | Responsibility | Key Technologies | Dependencies |
 |-------|---------------|------------------|--------------|
-| **Presentation** | UI 렌더링, 사용자 입력 처리 | Qt6, QVTKOpenGLNativeWidget | Controller |
-| **Controller** | 요청 조율, 이벤트 핸들링 | C++ | Service |
-| **Service** | 비즈니스 로직, 영상 처리 | ITK, VTK | Data |
-| **Data** | 데이터 저장, 변환, 관리 | pacs_system | External Libs |
-| **External Libs** | 기반 기능 제공 | ITK, VTK, Qt6, pacs_system | OS |
+| **Web Client (`client/`)** | Browser clinical UI, `<canvas>` WebSocket v2 decoding, Zustand stores | React 18.3.1, TypeScript 5.5.3, Vite 8.4.2 | Server API |
+| **Server API (`server/`)** | Headless REST `/api/v1/*`, JWT/CSRF auth, WebSocket v2 streaming | Crow `v1.3.5`, standalone Asio `asio-1-30-2` | Service |
+| **Service Layer** | 14 modular static libs: offscreen rendering, segmentation, flow, cardiac, PACS | VTK 9.3+ (`vtkFlyingEdges3D`), ITK 5.4+, OpenSSL 3.x | Core / Data |
+| **Core / Data** | DICOM parsing, volume assembly, ITK/VTK conversion, `.flo` ZIP/NRRD serialization | `dicom_viewer_core`, `pacs_system`, GDCM, zlib | External Libs |
+| **External Libs** | Foundation libraries and kcenon ecosystem | ITK, VTK, GDCM, FFTW3, OpenSSL, Crow, `pacs_system` | OS |
 
 ---
 
@@ -252,106 +121,10 @@ flowchart TB
 
 **Traces to**: PRD Section 6.2
 
-#### Mermaid Version
-
-```mermaid
-%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#e8f5e9'}}}%%
-graph TB
-    subgraph Application["📦 Application Layer"]
-        App[dicom_viewer_app]
-    end
-
-    subgraph UI["🖥️ UI Layer"]
-        UILib[dicom_viewer_ui]
-    end
-
-    subgraph Controller["⚙️ Controller Layer"]
-        Ctrl[dicom_viewer_controller]
-    end
-
-    subgraph Services["🔧 Service Layer"]
-        ImgSvc[image_service]
-        RndSvc[render_service]
-        NetSvc[network_service]
-        MsrSvc[measurement_service]
-    end
-
-    subgraph Core["🔩 Core Layer"]
-        CoreLib[dicom_viewer_core]
-    end
-
-    subgraph External["📚 External Libraries"]
-        PACS[pacs_system]
-        ITKLib[ITK]
-        VTKLib[VTK]
-        QtLib[Qt6]
-    end
-
-    App --> UILib
-    App --> Ctrl
-    UILib --> Ctrl
-
-    Ctrl --> ImgSvc
-    Ctrl --> RndSvc
-    Ctrl --> NetSvc
-    Ctrl --> MsrSvc
-
-    ImgSvc --> CoreLib
-    RndSvc --> CoreLib
-    NetSvc --> CoreLib
-    MsrSvc --> CoreLib
-
-    CoreLib --> PACS
-    CoreLib --> ITKLib
-    CoreLib --> VTKLib
-
-    PACS --> QtLib
-    ITKLib --> QtLib
-    VTKLib --> QtLib
-
-    style Application fill:#bbdefb,stroke:#1976d2
-    style UI fill:#c8e6c9,stroke:#388e3c
-    style Controller fill:#fff9c4,stroke:#fbc02d
-    style Services fill:#ffccbc,stroke:#e64a19
-    style Core fill:#d1c4e9,stroke:#7b1fa2
-    style External fill:#f5f5f5,stroke:#616161
-```
-
-#### ASCII Version
-
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                         Module Dependency Graph                               │
-├─────────────────────────────────────────────────────────────────────────────┤
-│                                                                               │
-│   dicom_viewer_app  ──────────────────────────────────────────────────┐      │
-│         │                                                              │      │
-│         ↓                                                              │      │
-│   dicom_viewer_ui                                                      │      │
-│         │                                                              │      │
-│         ↓                                                              │      │
-│   dicom_viewer_controller  ←───────────────────────────────────────────┘      │
-│         │                                                                     │
-│         ├─────────────────┬─────────────────┬─────────────────┐              │
-│         ↓                 ↓                 ↓                 ↓              │
-│   image_service     render_service    network_service   measurement_service  │
-│         │                 │                 │                 │              │
-│         └─────────────────┴─────────────────┴─────────────────┘              │
-│                                   │                                          │
-│                                   ↓                                          │
-│                         dicom_viewer_core                                    │
-│                                   │                                          │
-│         ┌─────────────────────────┼─────────────────────────┐               │
-│         ↓                         ↓                         ↓               │
-│    pacs_system                   ITK                       VTK              │
-│         │                         │                         │               │
-│         └─────────────────────────┴─────────────────────────┘               │
-│                                   │                                          │
-│                                   ↓                                          │
-│                                  Qt6                                         │
-│                                                                               │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/sds-arch-003-module-deps-dark.svg">
+  <img src="assets/diagrams/sds-arch-003-module-deps.svg" alt="SDS-ARCH-003 Module Dependency Graph">
+</picture>
 
 ---
 
@@ -359,139 +132,30 @@ graph TB
 
 **Traces to**: SRS-FR-001, SRS-FR-002, SRS-FR-005
 
-#### Mermaid Version
-
-```mermaid
-%%{init: {'theme': 'base'}}%%
-flowchart LR
-    subgraph Input["📁 Input"]
-        DICOM["DICOM Files<br/>(*.dcm)"]
-    end
-
-    subgraph Parse["🔍 Parsing"]
-        PACS["pacs_system<br/>dicom_dataset"]
-    end
-
-    subgraph Process["🔧 Processing"]
-        ITK["ITK Image<br/>itk::Image&lt;short,3&gt;"]
-        Filter["Filtering"]
-        Segment["Segmentation"]
-        Register["Registration"]
-    end
-
-    subgraph Visualize["🖼️ Visualization"]
-        VTK["vtkImageData"]
-        Volume["Volume Rendering"]
-        Surface["Surface Rendering"]
-        MPR["MPR Views"]
-        View2D["2D View"]
-    end
-
-    subgraph Output["📊 Output"]
-        Render["Render<br/>Window"]
-    end
-
-    subgraph Storage["💾 Metadata"]
-        Meta["Patient | Study | Series | Image"]
-    end
-
-    DICOM -->|"pacs::dicom_file::open()"| PACS
-    PACS -->|"PACSToITK Adapter"| ITK
-    PACS -.->|"Extract"| Meta
-
-    ITK --> Filter
-    ITK --> Segment
-    ITK --> Register
-
-    ITK -->|"ITKVtkGlue"| VTK
-
-    VTK --> Volume
-    VTK --> Surface
-    VTK --> MPR
-    VTK --> View2D
-
-    Volume --> Render
-    Surface --> Render
-    MPR --> Render
-    View2D --> Render
-
-    style Input fill:#e3f2fd,stroke:#1976d2
-    style Parse fill:#fff3e0,stroke:#f57c00
-    style Process fill:#e8f5e9,stroke:#388e3c
-    style Visualize fill:#fce4ec,stroke:#c2185b
-    style Output fill:#f3e5f5,stroke:#7b1fa2
-    style Storage fill:#eceff1,stroke:#607d8b
-```
-
-#### ASCII Version
-
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                           Data Flow Pipeline                                  │
-├─────────────────────────────────────────────────────────────────────────────┤
-│                                                                               │
-│   ┌───────────┐     ┌───────────┐     ┌───────────┐     ┌───────────────┐   │
-│   │  DICOM    │     │   PACS    │     │   ITK     │     │     VTK       │   │
-│   │  Files    │     │  Dataset  │     │   Image   │     │  ImageData    │   │
-│   │           │     │           │     │           │     │               │   │
-│   │  (*.dcm)  │ ──→ │ dicom_    │ ──→ │ itk::     │ ──→ │ vtkImageData  │   │
-│   │           │     │ dataset   │     │ Image<>   │     │               │   │
-│   └───────────┘     └───────────┘     └───────────┘     └───────────────┘   │
-│        │                  │                  │                  │            │
-│        │ pacs_system      │ PACSToITK       │ ITKVtkGlue       │ VTK        │
-│        │ dicom_file::     │ Adapter         │ Connector        │ Mapper     │
-│        │ open()           │                  │                  │            │
-│        │                  │                  │                  ↓            │
-│        │                  │                  │          ┌───────────────┐   │
-│        │                  │                  │          │    Render     │   │
-│        │                  │                  │          │    Output     │   │
-│        │                  │                  │          │               │   │
-│        │                  │                  │          │ • Volume      │   │
-│        │                  │                  │          │ • Surface     │   │
-│        │                  │                  │          │ • MPR         │   │
-│        │                  │                  │          │ • 2D          │   │
-│        │                  │                  │          └───────────────┘   │
-│        │                  │                  │                               │
-│        │                  │                  ↓                               │
-│        │                  │          ┌───────────────┐                      │
-│        │                  │          │  Processing   │                      │
-│        │                  │          │               │                      │
-│        │                  │          │ • Filtering   │                      │
-│        │                  │          │ • Segmentation│                      │
-│        │                  │          │ • Registration│                      │
-│        │                  │          └───────────────┘                      │
-│        │                  │                                                  │
-│        ↓                  ↓                                                  │
-│   ┌─────────────────────────────────────────────────────────────────────┐   │
-│   │                        Metadata Storage                              │   │
-│   │                                                                       │   │
-│   │   Patient Info  │  Study Info  │  Series Info  │  Image Info        │   │
-│   │                                                                       │   │
-│   └─────────────────────────────────────────────────────────────────────┘   │
-│                                                                               │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/sds-arch-004-data-flow-dark.svg">
+  <img src="assets/diagrams/sds-arch-004-data-flow.svg" alt="SDS-ARCH-004 Data Flow Architecture">
+</picture>
 
 ---
 
-### SDS-ARCH-005: Remote Visualization Architecture (Alternative)
+### SDS-ARCH-005: Headless Server & Remote Visualization Architecture
 
 **Traces to**: REF-007, PRD Section 6
 
-**Purpose**: 플랫폼 독립적 의료 영상 뷰잉을 위한 서버 사이드 렌더링 + 이미지 스트리밍 아키텍처 옵션
+**목적**: 헤드리스 서버(`server/`)의 오프스크린 VTK 렌더링과 바이너리 WebSocket v2 스트리밍을 브라우저 기반 웹 클라이언트(`client/`)와 결합한 기본 아키텍처
 
-> **Note**: 이 아키텍처는 웹, iOS, Android, 데스크톱 등 다양한 플랫폼에서 GPU 없이도 의료 영상을 볼 수 있게 하는 대안적 접근 방식입니다. 상세 구현은 [REF-007: Remote Visualization](reference/07-remote-visualization.md)을 참조하세요.
+> **아키텍처 상태**: PR #542 이후 기본 아키텍처로 채택되었습니다. 모든 VTK GPU/OSMesa 렌더링은 서버 측에서 실행되며, 웹 클라이언트는 로컬 VTK 라이브러리나 네이티브 데스크톱 툴킷을 필요로 하지 않습니다.
 
-#### Architecture Comparison
+#### 아키텍처 모델 요약
 
-| Aspect | Desktop Architecture (Default) | Remote Visualization Architecture |
-|--------|-------------------------------|-----------------------------------|
-| **렌더링 위치** | 클라이언트 (로컬 GPU) | 서버 (중앙 GPU) |
-| **데이터 전송** | DICOM 파일 다운로드 | 이미지 스트림 (JPEG/H.264) |
-| **클라이언트 요구사항** | GPU, VTK 라이브러리 | 웹 브라우저 또는 경량 앱 |
-| **대역폭 사용** | 높음 (초기 다운로드) | 중간 (지속적 스트리밍) |
-| **보안** | 로컬 데이터 저장 | 서버에 PHI 유지 (HIPAA 친화적) |
-| **확장성** | 클라이언트별 독립 | GPU 클러스터 공유 |
+| Aspect | Headless Server-Client Architecture (Implemented Default) |
+|--------|---------------------------------------------------------|
+| **Rendering Location** | Server (`OffscreenRenderContext` via EGL / OSMesa / Cocoa GPU) |
+| **Data Transfer** | Binary WebSocket v2 stream (16B header + JPEG/PNG/RGBA/delta tiles) |
+| **Client Requirements** | Modern browser (`React 18.3.1` + HTML5 `<canvas>`) |
+| **Security** | PHI remains server-side; httpOnly JWT cookie + `X-CSRF-Token` + optional Redis/PostgreSQL audit sink |
+| **Scalability** | Stateful concurrent `RenderSessionManager` + `GpuMemoryBudgetManager` |
 
 #### Remote Visualization System Diagram
 
@@ -527,325 +191,98 @@ flowchart LR
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
-#### Key Components
+#### 주요 컴포넌트
 
 | Component | Responsibility | Technology |
 |-----------|----------------|------------|
-| **RenderServer** | 오프스크린 VTK 렌더링, 카메라 조작 | VTK, vtkRenderWindow |
-| **StreamingServer** | WebSocket 통신, 세션 관리, 프레임 스트리밍 | WebSocket++, nlohmann/json |
-| **AdaptiveQualityManager** | 네트워크 상태에 따른 품질 조정 | Custom |
-| **ImageEncoder** | JPEG/WebP/H.264 인코딩 | libjpeg, libwebp, NVENC |
+| **OffscreenRenderContext** | Headless VTK render window management (EGL / OSMesa / Cocoa) | VTK 9.3+, `render_service` |
+| **WebSocketFrameStreamer** | Binary WebSocket v2 server and JSON input consumer | Crow `v1.3.5`, standalone Asio, `nlohmann::json` |
+| **AdaptiveQualityController** | Dynamic resolution/JPEG quality scaling during interaction | `render_service` |
+| **FrameEncoder / DirtyRegionTracker** | RGBA/JPEG/PNG encoding and bounding-box delta frame encoding | `render_service`, zlib / libjpeg |
 
-#### When to Use Remote Visualization
+#### 구현 참조
 
-| Use Case | Recommended Architecture |
-|----------|-------------------------|
-| 고성능 워크스테이션 진단 | Desktop (Default) |
-| 원격 진료 / 협업 | Remote Visualization |
-| 모바일 참조 | Remote Visualization |
-| 대용량 데이터셋 (>1GB) | Remote Visualization |
-| 오프라인 환경 | Desktop (Default) |
-| 웹 기반 PACS 통합 | Remote Visualization |
+상세 구현 코드, 클라이언트 예제(React) 및 배포 구성(Docker, nginx)은 다음 문서를 참조하세요:
 
-#### Implementation Reference
-
-상세 구현 코드, 클라이언트 예제 (React, Flutter), 배포 설정 (Docker, Kubernetes)은 다음 문서를 참조하세요:
-
-- **[REF-007: Remote Visualization Architecture](reference/07-remote-visualization.md)** - 전체 아키텍처 및 구현 가이드
+- **[REF-007: Remote Visualization Architecture](reference/07-remote-visualization.kr.md)** - 전체 아키텍처 및 구현 가이드
 
 ---
 
-## 3. Module Design
+## 3. 모듈 설계
 
 ### SDS-MOD-001: Core Module (dicom_viewer_core)
 
 **Traces to**: SRS-FR-001, SRS-FR-002, SRS-FR-003, SRS-FR-004
 
-**Purpose**: 공통 데이터 구조, 유틸리티, 타입 정의 제공
+**역할**: 공통 데이터 구조, DICOM 로딩, ITK-VTK 변환 및 직렬화 유틸리티 제공
 
 **Components**:
 
 | Component | Description | File Location |
 |-----------|-------------|---------------|
-| DicomLoader | DICOM 파일/시리즈 로딩 (GDCM) | `include/core/dicom_loader.hpp` |
-| SeriesBuilder | 슬라이스 시리즈 조립 | `include/core/series_builder.hpp` |
-| ImageConverter | ITK-VTK 이미지 변환 | `include/core/image_converter.hpp` |
-| HounsfieldConverter | HU 값 변환 | `include/core/hounsfield_converter.hpp` |
-| TransferSyntaxDecoder | 전송 구문 지원 감지 | `include/core/transfer_syntax_decoder.hpp` |
-| Logging | 중앙 로깅 (spdlog) | `include/core/logging.hpp` |
+| DicomLoader | DICOM file/series loading (GDCM) | `include/core/dicom_loader.hpp` |
+| SeriesBuilder | Series assembly from slices | `include/core/series_builder.hpp` |
+| ImageConverter | ITK-VTK image conversion | `include/core/image_converter.hpp` |
+| HounsfieldConverter | HU value conversion | `include/core/hounsfield_converter.hpp` |
+| TransferSyntaxDecoder | Transfer syntax support detection | `include/core/transfer_syntax_decoder.hpp` |
+| AppLogLevel | Application log level controls (spdlog integration) | `include/core/app_log_level.hpp` |
+| ProjectManager | `.flo` ZIP container + NRRD/state serialization | `include/core/project_manager.hpp` |
+| DataSerializer / ZipArchive | NRRD image serialization & bounded ZIP I/O | `include/core/data_serializer.hpp`, `include/core/zip_archive.hpp` |
 
-> **참고**: 원래 설계에서는 `ImageBridge`, `MetadataStore`, `CoordinateSystem` 클래스를 명시했습니다.
-> 현재 구현에서 `ImageConverter`가 `ImageBridge`를 대체하고, 메타데이터는 `DicomLoader`에서 인라인 처리하며,
-> 좌표 변환은 coordinate 서비스 모듈의 `MPRCoordinateTransformer`가 담당합니다.
+> **구현 매핑**: `ImageConverter`가 ITK-VTK 변환을 수행하고, DICOM 메타데이터는 `DicomLoader` 및 `EnhancedDicomParser`에서 인라인 추출되며, 월드/슬라이스 좌표 변환은 `coordinate_service`의 `MPRCoordinateTransformer`가 담당합니다.
 
 **Class Diagram**:
 
-#### Mermaid Version
-
-```mermaid
-classDiagram
-    class ImageTypes {
-        <<typedef>>
-        ITKImageType3D : itk::Image~short,3~
-        ITKMaskType3D : itk::Image~uint8_t,3~
-        ITKFloatType3D : itk::Image~float,3~
-        VTKImagePtr : vtkSmartPointer~vtkImageData~
-    }
-
-    class ImageBridge {
-        -m_itkToVtkConnector : ITKToVTKConnector
-        -m_vtkToItkConnector : VTKToITKConnector
-        +toVTK(itkImage) vtkImageData*
-        +toITK(vtkImage) ITKImageType3D::Pointer
-        +syncDirection()
-        +preserveMetadata()
-    }
-
-    class MetadataStore {
-        -m_patients : vector~Patient~
-        -m_studies : vector~Study~
-        -m_series : vector~Series~
-        +addPatient(patient)
-        +findStudies(patientId) vector~Study~
-        +getMetadata(tag) string
-        +clear()
-    }
-
-    class TransferFunctionPreset {
-        +name : string
-        +colorPoints : vector~ColorPoint~
-        +opacityPoints : vector~OpacityPoint~
-        +windowWidth : double
-        +windowCenter : double
-        +gradientOpacity : double
-        +toVTKColorTF() vtkColorTransferFunction*
-        +toVTKOpacityTF() vtkPiecewiseFunction*
-    }
-
-    class CoordinateConverter {
-        +lpsToRas(point) Point3D
-        +rasToLps(point) Point3D
-        +imageToPhysical(index, origin, spacing, direction) Point3D
-        +physicalToImage(point, origin, spacing, direction) Index3D
-    }
-
-    class ColorPoint {
-        +hu : double
-        +r : double
-        +g : double
-        +b : double
-    }
-
-    class OpacityPoint {
-        +hu : double
-        +opacity : double
-    }
-
-    ImageBridge ..> ImageTypes : uses
-    TransferFunctionPreset *-- ColorPoint
-    TransferFunctionPreset *-- OpacityPoint
-```
-
-#### ASCII Version
-
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                        Core Module Class Diagram                             │
-├─────────────────────────────────────────────────────────────────────────────┤
-│                                                                               │
-│   ┌───────────────────────────────────┐                                      │
-│   │           ImageTypes              │                                      │
-│   ├───────────────────────────────────┤                                      │
-│   │ using ITKImageType3D =            │                                      │
-│   │   itk::Image<short, 3>            │                                      │
-│   │ using ITKMaskType3D =             │                                      │
-│   │   itk::Image<uint8_t, 3>          │                                      │
-│   │ using ITKFloatType3D =            │                                      │
-│   │   itk::Image<float, 3>            │                                      │
-│   └───────────────────────────────────┘                                      │
-│                                                                               │
-│   ┌───────────────────────────────────┐    ┌───────────────────────────────┐│
-│   │         ImageBridge               │    │      MetadataStore            ││
-│   ├───────────────────────────────────┤    ├───────────────────────────────┤│
-│   │ + toVTK(itk::Image) : vtkImageData│    │ - m_patients : vector<Patient>││
-│   │ + toITK(vtkImageData) : itk::Image│    │ - m_studies : vector<Study>   ││
-│   │ + syncDirection()                 │    │ + addPatient()                ││
-│   │ + preserveMetadata()              │    │ + findStudies()               ││
-│   ├───────────────────────────────────┤    │ + getMetadata(tag)            ││
-│   │ - m_itkToVtkConnector             │    └───────────────────────────────┘│
-│   │ - m_vtkToItkConnector             │                                      │
-│   └───────────────────────────────────┘                                      │
-│                                                                               │
-│   ┌───────────────────────────────────┐    ┌───────────────────────────────┐│
-│   │     TransferFunctionPreset        │    │    CoordinateConverter        ││
-│   ├───────────────────────────────────┤    ├───────────────────────────────┤│
-│   │ + name : string                   │    │ + lpsToRas(point) : Point3D   ││
-│   │ + colorPoints : vector<ColorPoint>│    │ + rasToLps(point) : Point3D   ││
-│   │ + opacityPoints : vector<OpPoint> │    │ + imageToPhysical()           ││
-│   │ + windowWidth : double            │    │ + physicalToImage()           ││
-│   │ + windowCenter : double           │    └───────────────────────────────┘│
-│   └───────────────────────────────────┘                                      │
-│                                                                               │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/sds-mod-001-core-classes-dark.svg">
+  <img src="assets/diagrams/sds-mod-001-core-classes.svg" alt="SDS-MOD-001 Core Module Class Diagram">
+</picture>
 
 ---
 
 ### SDS-MOD-002: Image Service Module
 
-**Traces to**: SRS-FR-001 ~ SRS-FR-004, SRS-FR-016 ~ SRS-FR-030
+**Traces to**: SRS-FR-001 ~ SRS-FR-004, SRS-FR-016 ~ SRS-FR-025, SRS-FR-041, SRS-FR-042, SRS-FR-055
 
-**Purpose**: DICOM 로딩, 전처리, 분할, 변환 기능 제공
+**역할**: DICOM 전처리, 세그멘테이션(고급 분할 도구 포함) 및 마스크 연산 기능 제공
 
 **Components**:
 
-> **구현 참고**: 원래 설계에서는 통합 `ImageService` 파사드와 `IImageService` 인터페이스를 명세하였습니다.
-> 현재 구현은 **직접 컴포넌트 접근** 방식을 사용합니다 — 각 컴포넌트가 파사드 오케스트레이터 없이 독립 클래스로 존재합니다.
+> **Implementation Note**: The original design specified a unified `ImageService` facade with `IImageService` interface.
+> The current implementation uses **direct component access** — each component is a standalone class without a facade orchestrator.
 
 | Component | Description | Traces to |
 |-----------|-------------|-----------|
-| GaussianSmoother | 가우시안 평활 필터 | SRS-FR-016 |
-| AnisotropicDiffusionFilter | 에지 보존 노이즈 감소 | SRS-FR-017 |
-| N4BiasCorrector | MRI 바이어스 필드 보정 | SRS-FR-018 |
-| IsotropicResampler | 등방성 복셀 리샘플링 | SRS-FR-019 |
-| HistogramEqualizer | 히스토그램 균등화 | SRS-FR-020 |
-| ThresholdSegmenter | Otsu/수동 임계값 분할 | SRS-FR-021 |
-| RegionGrowingSegmenter | 시드 기반 영역 성장 | SRS-FR-022 |
-| LevelSetSegmenter | 측지 활성 윤곽 | SRS-FR-023 |
-| WatershedSegmenter | 워터쉐드 변환 | SRS-FR-024 |
-| ManualSegmentationController | 브러시, 지우개, 채우기, 스마트 시저 | SRS-FR-025 ~ SRS-FR-030 |
-| MorphologicalProcessor | 침식, 팽창, 열기, 닫기 | SRS-FR-031 ~ SRS-FR-035 |
-| LabelManager | 다중 레이블 관리 및 병합 | SRS-FR-033 |
+| GaussianSmoother | Gaussian smoothing filter | SRS-FR-016 |
+| AnisotropicDiffusionFilter | Edge-preserving noise reduction | SRS-FR-017 |
+| N4BiasCorrector | MRI bias field correction | SRS-FR-018 |
+| IsotropicResampler | Isotropic voxel resampling | SRS-FR-019 |
+| HistogramEqualizer | Histogram equalization | SRS-FR-041 |
+| ThresholdSegmenter | Otsu/manual threshold segmentation | SRS-FR-020 |
+| RegionGrowingSegmenter | Seed-based region growing | SRS-FR-021 |
+| LevelSetSegmenter | Geodesic active contour | SRS-FR-022 |
+| WatershedSegmenter | Watershed transform | SRS-FR-042 |
+| ManualSegmentationController | Brush, eraser, fill, smart scissors | SRS-FR-023 |
+| MorphologicalProcessor | Erosion, dilation, opening, closing | SRS-FR-025 |
+| LabelManager | Multi-label management and merging | SRS-FR-024 |
+| CenterlineTracer | Vessel centerline extraction between seed points | SRS-FR-055 |
+| LevelTracingTool | Edge-following contour at intensity boundary | SRS-FR-055 |
+| HollowTool | Hollow shell creation with configurable wall thickness | SRS-FR-055 |
+| MaskSmoother | Binary mask smoothing via morphological operations | SRS-FR-055 |
+| SliceInterpolator | Morphological interpolation between annotated slices | SRS-FR-055 |
+| MaskBooleanOperations | Union, intersection, difference, XOR on masks | SRS-FR-055 |
+| SegmentationCommand | Command pattern for undo/redo segmentation actions | SRS-FR-055 |
+| SnapshotCommand | Snapshot-based undo stack for segmentation state | SRS-FR-055 |
+| PhaseTracker | Phase-aware segmentation tracking | SRS-FR-055 |
+| BrushStrokeCommand / LabelMapOverlay | Incremental brush undo & slice label compositing | SRS-FR-055 |
+| MprSegmentationRenderer | MPR slice segmentation overlay blending | SRS-FR-055 |
 
 **Class Diagram**:
 
-#### Mermaid Version
-
-```mermaid
-classDiagram
-    class IImageService {
-        <<interface>>
-        +loadSeries(path) Result~ImageData~
-        +loadFile(path) Result~ImageData~
-        +applyFilter(image, filter) ImageData
-        +segment(image, params) MaskData
-        +convertToHU(image) ImageData
-    }
-
-    class ImageService {
-        -m_loader : unique_ptr~DicomLoader~
-        -m_preprocessor : unique_ptr~Preprocessor~
-        -m_segmentor : unique_ptr~Segmentor~
-        -m_codecManager : unique_ptr~CodecManager~
-        +loadSeries(path) Result~ImageData~
-        +loadFile(path) Result~ImageData~
-        +applyGaussian(sigma) ImageData
-        +applyAnisotropic(iterations, conductance) ImageData
-        +segmentThreshold(lower, upper) MaskData
-        +segmentRegionGrow(seed, tolerance) MaskData
-        +segmentLevelSet(params) MaskData
-        +applyMorphology(operation, radius) MaskData
-    }
-
-    class DicomLoader {
-        +loadFromDir(path) Result~SliceInfo[]~
-        +loadFromFile(path) Result~ImageData~
-        +sortSlices(slices) SliceInfo[]
-        +buildVolume(slices) ITKImageType3D
-    }
-
-    class Preprocessor {
-        +gaussian(image, sigma) ImageData
-        +anisotropic(image, iter, cond) ImageData
-        +histogramEqualization(image) ImageData
-        +n4BiasCorrection(image) ImageData
-        +resample(image, spacing) ImageData
-    }
-
-    class Segmentor {
-        +threshold(image, lower, upper) MaskData
-        +otsu(image) MaskData
-        +regionGrow(image, seed, tol) MaskData
-        +confidenceConnected(image, seed) MaskData
-        +levelSet(image, params) MaskData
-        +watershed(image) MaskData
-        +morphology(mask, op, radius) MaskData
-    }
-
-    class CodecManager {
-        +decode(data, transferSyntax) PixelData
-        +isSupported(transferSyntax) bool
-        +getCodec(transferSyntax) ICodec*
-    }
-
-    IImageService <|.. ImageService : implements
-    ImageService o-- DicomLoader
-    ImageService o-- Preprocessor
-    ImageService o-- Segmentor
-    DicomLoader o-- CodecManager
-```
-
-#### ASCII Version
-
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                     Image Service Module Class Diagram                       │
-├─────────────────────────────────────────────────────────────────────────────┤
-│                                                                               │
-│   ┌─────────────────────────────────────────────────────────────────────┐   │
-│   │                         IImageService <<interface>>                  │   │
-│   ├─────────────────────────────────────────────────────────────────────┤   │
-│   │ + loadSeries(path) : Result<ImageData>                              │   │
-│   │ + loadFile(path) : Result<ImageData>                                │   │
-│   │ + applyFilter(image, filter) : ImageData                            │   │
-│   │ + segment(image, params) : MaskData                                 │   │
-│   │ + convertToHU(image) : ImageData                                    │   │
-│   └─────────────────────────────────────────────────────────────────────┘   │
-│                                      △                                       │
-│                                      │                                       │
-│   ┌─────────────────────────────────────────────────────────────────────┐   │
-│   │                         ImageService                                 │   │
-│   ├─────────────────────────────────────────────────────────────────────┤   │
-│   │ - m_loader : unique_ptr<DicomLoader>                                │   │
-│   │ - m_preprocessor : unique_ptr<Preprocessor>                         │   │
-│   │ - m_segmentor : unique_ptr<Segmentor>                               │   │
-│   │ - m_codecManager : unique_ptr<CodecManager>                         │   │
-│   ├─────────────────────────────────────────────────────────────────────┤   │
-│   │ + loadSeries(path) : Result<ImageData>                              │   │
-│   │ + loadFile(path) : Result<ImageData>                                │   │
-│   │ + applyGaussian(sigma) : ImageData                                  │   │
-│   │ + applyAnisotropic(iterations, conductance) : ImageData             │   │
-│   │ + segmentThreshold(lower, upper) : MaskData                         │   │
-│   │ + segmentRegionGrow(seed, tolerance) : MaskData                     │   │
-│   │ + segmentLevelSet(params) : MaskData                                │   │
-│   │ + applyMorphology(operation, radius) : MaskData                     │   │
-│   └─────────────────────────────────────────────────────────────────────┘   │
-│                                      │                                       │
-│              ┌───────────────────────┼───────────────────────┐              │
-│              │                       │                       │              │
-│              ↓                       ↓                       ↓              │
-│   ┌─────────────────┐    ┌─────────────────┐    ┌─────────────────────┐    │
-│   │   DicomLoader   │    │   Preprocessor  │    │     Segmentor       │    │
-│   ├─────────────────┤    ├─────────────────┤    ├─────────────────────┤    │
-│   │ + loadFromDir() │    │ + gaussian()    │    │ + threshold()       │    │
-│   │ + loadFromFile()│    │ + anisotropic() │    │ + otsu()            │    │
-│   │ + sortSlices()  │    │ + histogramEq() │    │ + regionGrow()      │    │
-│   │ + buildVolume() │    │ + n4BiasCorr()  │    │ + confidenceConn()  │    │
-│   └─────────────────┘    │ + resample()    │    │ + levelSet()        │    │
-│           │              └─────────────────┘    │ + watershed()       │    │
-│           │                                     │ + morphology()      │    │
-│           ↓                                     └─────────────────────┘    │
-│   ┌─────────────────┐                                                       │
-│   │  CodecManager   │                                                       │
-│   ├─────────────────┤                                                       │
-│   │ + decode(data,  │                                                       │
-│   │   transferSyn.) │                                                       │
-│   │ + isSupported() │                                                       │
-│   │ + getCodec()    │                                                       │
-│   └─────────────────┘                                                       │
-│                                                                               │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/sds-mod-002-image-processing-dark.svg">
+  <img src="assets/diagrams/sds-mod-002-image-processing.svg" alt="SDS-MOD-002 Image Service Module Class Diagram">
+</picture>
 
 ---
 
@@ -853,21 +290,29 @@ classDiagram
 
 **Traces to**: SRS-FR-005 ~ SRS-FR-015
 
-**Purpose**: 볼륨 렌더링, 표면 렌더링, MPR, 2D 뷰 제공
+**역할**: 오프스크린 볼륨 렌더링, `vtkFlyingEdges3D` 표면 렌더링, MPR 및 WebSocket 스트리밍 세션 관리 제공
 
 **Components**:
 
 | Component | Description | Traces to |
 |-----------|-------------|-----------|
-| VolumeRenderer | GPU 볼륨 레이 캐스팅 (CPU 폴백 지원) | SRS-FR-005, SRS-FR-006 |
-| SurfaceRenderer | Marching Cubes 등표면 추출 | SRS-FR-012 ~ SRS-FR-015 |
-| MPRRenderer | 다평면 재구성 (축상/관상/시상) | SRS-FR-008 ~ SRS-FR-011 |
-| ObliquResliceRenderer | 임의 각도 리슬라이싱 | SRS-FR-011 |
-| TransferFunctionManager | Transfer Function 프리셋 관리 | SRS-FR-006 |
-| DRViewer | 전용 DR/CR 2D 뷰어 | SRS-FR-042 ~ SRS-FR-044 |
+| VolumeRenderer | GPU volume ray casting (with CPU fallback) | SRS-FR-005, SRS-FR-006 |
+| SurfaceRenderer | `vtkFlyingEdges3D` isosurface extraction | SRS-FR-012 ~ SRS-FR-015 |
+| MPRRenderer | Multiplanar reconstruction (axial/coronal/sagittal) | SRS-FR-008 ~ SRS-FR-011 |
+| ObliqueResliceRenderer | Arbitrary angle oblique reslicing | SRS-FR-011 |
+| TransferFunctionManager | Transfer function preset management | SRS-FR-006 |
+| OffscreenRenderContext | Headless OpenGL/EGL/OSMesa VTK render context | SRS-IF-005 |
+| RenderSession / RenderSessionManager | Stateful per-session pipeline & lifecycle management | SRS-FR-039 |
+| FrameEncoder / WebSocketFrameStreamer | Binary v2 frame encoding & Crow WS streaming | SRS-IF-004 |
+| InputEventDispatcher / AdaptiveQualityController | Input routing & interactive adaptive frame quality | SRS-NFR-002 |
+| DirtyRegionTracker / SessionTokenValidator / GpuMemoryBudgetManager | Dirty tile delta encoding, token validation & VRAM quotas | SRS-NFR-004 |
+| HemodynamicOverlayRenderer | WSS/pressure overlay on volume rendering | SRS-FR-047 |
+| StreamlineOverlayRenderer | Streamline tubes in volume viewer | SRS-FR-046 |
+| HemodynamicSurfaceManager | Vessel surface hemodynamic mapping | SRS-FR-047 |
+| AscViewController | Axial/Sagittal/Coronal viewport synchronization | SRS-FR-008 |
 
-> **구현 참고**: 아래 클래스 다이어그램에는 원래 설계의 `IRenderService` 인터페이스가 포함되어 있습니다.
-> 이 인터페이스는 **구현되지 않았으며** — 컴포넌트에 직접 접근합니다. 자세한 내용은 SDS-IF-001을 참조하세요.
+> **Implementation Note**: The class diagram below shows an `IRenderService` interface from the original design.
+> This interface is **not implemented** — components are accessed directly. See SDS-IF-001 for details.
 
 **Class Diagram**:
 
@@ -913,7 +358,7 @@ classDiagram
 │   ┌───────────────┐       ┌────────────────────┐      ┌─────────────────┐  │
 │   │VolumeRenderer │       │  SurfaceRenderer   │      │   MPRRenderer   │  │
 │   ├───────────────┤       ├────────────────────┤      ├─────────────────┤  │
-│   │- m_mapper     │       │- m_marchingCubes   │      │- m_reslice[3]   │  │
+│   │- m_mapper     │       │- m_flyingEdges     │      │- m_reslice[3]   │  │
 │   │- m_volume     │       │- m_smoother        │      │- m_viewer[3]    │  │
 │   │- m_property   │       │- m_decimator       │      │- m_crosshair    │  │
 │   │- m_colorTF    │       │- m_actors[]        │      ├─────────────────┤  │
@@ -946,23 +391,23 @@ classDiagram
 
 ### SDS-MOD-004: Measurement Service Module
 
-**Traces to**: SRS-FR-036 ~ SRS-FR-048
+**Traces to**: SRS-FR-026 ~ SRS-FR-031
 
-**Purpose**: 거리, 각도, 면적, 볼륨 측정 및 ROI 관리
+**역할**: 거리, 각도, 면적, 체적 계측 및 ROI 통계/형상 분석 제공
 
 **Components**:
 
 | Component | Description | Traces to |
 |-----------|-------------|-----------|
-| LinearMeasurementTool | 거리, 각도, Cobb 각도 측정 | SRS-FR-036 ~ SRS-FR-038 |
-| AreaMeasurementTool | 타원, 사각형, 다각형, 자유곡선 ROI | SRS-FR-039 ~ SRS-FR-041 |
-| VolumeCalculator | 분할 영역 3D 볼륨 계산 | SRS-FR-042 ~ SRS-FR-045 |
-| ROIStatistics | 평균, 표준편차, 최소/최대, 히스토그램 | SRS-FR-046 ~ SRS-FR-048 |
-| ShapeAnalyzer | 구형도, 신장도, 주축 분석 | SRS-FR-049 |
-| MPRCoordinateTransformer | 월드/화면/영상 좌표 변환 | SRS-FR-008 |
+| LinearMeasurementTool | Distance, angle, Cobb angle measurement | SRS-FR-026 |
+| AreaMeasurementTool | Ellipse, rectangle, polygon, freehand ROI | SRS-FR-027 |
+| VolumeCalculator | 3D volume calculation from segmented regions | SRS-FR-029 |
+| ROIStatistics | Mean, StdDev, Min/Max, histogram for ROI | SRS-FR-028 |
+| ShapeAnalyzer | Sphericity, elongation, principal axes | SRS-FR-030 |
+| MPRCoordinateTransformer | World/screen/image coordinate conversion | SRS-FR-008 |
 
-> **구현 참고**: 아래 클래스 다이어그램에는 원래 설계의 `IMeasurementService` 인터페이스가 포함되어 있습니다.
-> 이 인터페이스는 **구현되지 않았으며** — 컴포넌트에 직접 접근합니다. 자세한 내용은 SDS-IF-001을 참조하세요.
+> **Implementation Note**: The class diagram below shows an `IMeasurementService` interface from the original design.
+> This interface is **not implemented** — components are accessed directly. See SDS-IF-001 for details.
 
 **Class Diagram**:
 
@@ -1054,23 +499,27 @@ classDiagram
 
 ### SDS-MOD-005: Network Service Module
 
-**Traces to**: SRS-FR-050 ~ SRS-FR-054
+**Traces to**: SRS-FR-034 ~ SRS-FR-038
 
-**Purpose**: PACS 연동 (C-FIND, C-MOVE, C-STORE, C-ECHO)
+**역할**: `pacs_system` 기반 PACS 연동(C-FIND, C-MOVE, C-STORE, C-ECHO, DICOMweb) 및 JSON 설정 영속화
 
 **Components**:
 
 | Component | Description | Traces to |
 |-----------|-------------|-----------|
-| DicomFindSCU | C-FIND 쿼리 (Patient/Study/Series/Image 레벨) | SRS-FR-051 |
-| DicomMoveSCU | C-MOVE 수신 (보류 상태 핸들링 포함) | SRS-FR-052 |
-| DicomStoreSCP | C-STORE SCP 수신 서버 | SRS-FR-053 |
-| DicomEchoSCU | C-ECHO 연결 확인 | SRS-FR-050 |
-| PacsConfigManager | PACS 서버 설정 관리 | SRS-FR-054 |
+| DicomFindSCU | C-FIND query (Patient/Study/Series/Image level) | SRS-FR-035 |
+| DicomMoveSCU | C-MOVE retrieval with pending status handling | SRS-FR-036 |
+| DicomStoreSCP | C-STORE SCP receive server | SRS-FR-037 |
+| DicomEchoSCU | C-ECHO connectivity verification | SRS-FR-034 |
+| PacsConfigManager | JSON PACS server profile persistence (`nlohmann::json`) | SRS-FR-038 |
+| DicomwebService | WADO-RS, STOW-RS, QIDO-RS HTTP/DICOMweb gateway | SRS-FR-035 |
+| QueryCacheManager | PACS C-FIND query response caching | SRS-FR-035 |
+| StorageCommitmentService | N-ACTION / N-EVENT-REPORT storage commitment | SRS-FR-037 |
+| AuditService | HIPAA/ATNA audit event recording (`include/services/audit_service.hpp`) | SRS-NFR-013 |
 
-> **참고**: 모든 PACS 컴포넌트는 `pacs_system` 라이브러리 (pacs::services, pacs::network, pacs::core)를 사용합니다.
-> 원래 설계에서는 `QueryClient`, `RetrieveClient` 등으로 명세되었으나, DCMTK → pacs_system
-> 마이그레이션 (#110-#117) 시 DICOM 서비스 클래스 명명 규칙에 맞게 변경되었습니다.
+> **Note**: All PACS components use the `pacs_system` library (pacs::services, pacs::network, pacs::core).
+> The original design specified `QueryClient`, `RetrieveClient`, etc. — these were renamed during the
+> DCMTK → pacs_system migration (#110-#117) to follow DICOM service class naming conventions.
 
 **Class Diagram**:
 
@@ -1137,132 +586,371 @@ classDiagram
 
 ---
 
-### SDS-MOD-006: UI Module
+### SDS-MOD-006: Web Client & Server API Module
 
-**Traces to**: SRS-FR-055 ~ SRS-FR-060
+**Traces to**: SRS-FR-039, SRS-FR-040, SRS-FR-056
 
-**Purpose**: Qt6 기반 사용자 인터페이스 제공
+**역할**: 헤드리스 C++23 Crow HTTP/WebSocket 서버(`server/`)와 브라우저 기반 React 18 / TypeScript 웹 클라이언트(`client/`)를 통해 임상 워크스페이스를 제공합니다.
+
+**Client Components (`client/src/components/`)**:
+
+| Group | Components | Role |
+|-------|------------|------|
+| **auth/** | `AuthProvider`, `LoginPage`, `SessionTimeoutModal` | Cookie/JWT session auth, idle timeout warning |
+| **layout/** | `AppLayout`, `TopBar`, `SidePanel`, `StatusBar` | Responsive workspace frame & telemetry |
+| **viewport/** | `ViewportGrid`, `RemoteViewport`, `MeasurementOverlay` | 1x1 / 2x2 offscreen `<canvas>` streams & SVG annotations |
+| **panels/** | `PatientBrowser`, `SeriesList`, `SegmentationPanel`, `MeasurementPanel`, `OverlayControlPanel`, `FlowToolPanel`, `ReportPanel` | Interactive study, segmentation, ROI, 4D Flow, and report controls |
+| **dialogs/** | `PacsConfigDialog`, `SettingsDialog` | PACS profile configuration & client settings |
+
+**State Management & API Layer (`client/src/`)**:
+- **Zustand Stores (`stores/`)**: `authStore`, `flowStore`, `measurementStore`, `pacsStore`, `segmentationStore`, `sessionStore`, `studyStore`, `uiStore`, `viewportStore`
+- **Network Transport (`api/`)**: `httpClient` (httpOnly cookie + `X-CSRF-Token` REST client), `endpoints`, `wsManager` (binary WebSocket v2 parser & auto-reconnect)
+- **Server Routes (`server/src/api/`)**: `api_server` + 11 domain route modules (`auth`, `cardiac`, `export`, `flow`, `health`, `measurement`, `pacs`, `render`, `segmentation`, `session`, `study`) supported by `auth_service`, `store_service`, and `config_service`.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/react-client-hierarchy-dark.svg">
+  <img src="assets/diagrams/react-client-hierarchy.svg" alt="SDS-MOD-006 React Web Client Component Hierarchy">
+</picture>
+
+---
+
+### SDS-MOD-007: Flow Analysis Module
+
+**Traces to**: SRS-FR-043 ~ SRS-FR-048
+
+**역할**: 4D Flow MRI DICOM 파싱, 속도 필드 조립, 위상 보정, 혈류 시각화, 혈류역학 정량 분석 및 시간축 탐색 제공
+
+**Components**:
+
+> **Implementation Note**: This module is implemented as a service library (`flow_service`) with dependencies on `dicom_viewer_core` (for DICOM loading), `preprocessing_service`, and `render_service` (for VTK integration). All components were implemented in Phase 4 (Flow Analysis).
+
+| Component | Description | Traces to | Status |
+|-----------|-------------|-----------|--------|
+| FlowDicomParser | Vendor-specific 4D Flow DICOM parsing (Siemens, Philips, GE) | SRS-FR-043 | ✅ Implemented |
+| VelocityFieldAssembler | Vector field construction from velocity-encoded components with VENC scaling | SRS-FR-044 | ✅ Implemented |
+| PhaseCorrector | Velocity aliasing unwrap, eddy current correction, Maxwell term correction | SRS-FR-045 | ✅ Implemented |
+| FlowVisualizer | Streamline, pathline, and vector glyph rendering via VTK | SRS-FR-046 | ✅ Implemented |
+| FlowQuantifier | Flow rate, time-velocity curves, pressure gradient calculations | SRS-FR-047 | ✅ Implemented |
+| VesselAnalyzer | WSS, OSI, TKE, vorticity, and helicity analysis | SRS-FR-047 | ✅ Implemented |
+| TemporalNavigator | Cardiac phase navigation, cine playback, sliding window cache | SRS-FR-048 | ✅ Implemented |
+
+**Class Diagram**:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/sds-mod-007-flow-analysis-dark.svg">
+  <img src="assets/diagrams/sds-mod-007-flow-analysis.svg" alt="SDS-MOD-007 Flow Analysis Module Class Diagram">
+</picture>
+
+**Key Design Decisions**:
+
+| Decision | Choice | Rationale |
+|----------|--------|-----------|
+| ITK Vector Type | `itk::VectorImage<float, 3>` | Interleaved storage, memory-efficient for 3-component velocity |
+| Vendor Abstraction | Strategy Pattern (IVendorFlowParser) | Extensible for new vendors without modifying parser core |
+| Memory Management | Sliding Window Cache (±2 phases) | Balances memory usage (~250 MB) with navigation responsiveness |
+| VTK Integration | Direct pipeline (StreamTracer→TubeFilter→Mapper) | Standard VTK pipeline for maintainability and performance |
+| Phase Correction Order | Aliasing → Eddy Current → Maxwell | Each stage depends on the previous correction being applied |
+
+---
+
+### SDS-MOD-008: Enhanced DICOM Module
+
+**Traces to**: SRS-FR-049
+
+**역할**: 최신 CT/MR 스캐너 호환성을 위한 Enhanced (다중 프레임) DICOM IOD 파싱 및 프레임별 메타데이터 추출
 
 **Components**:
 
 | Component | Description | Traces to | Status |
 |-----------|-------------|-----------|--------|
-| MainWindow | 도킹 패널, 다크 테마를 포함한 메인 윈도우 | SRS-FR-055 | ✅ 구현됨 |
-| ViewportWidget | QVTKOpenGLNativeWidget 기반 VTK 렌더링 위젯 | SRS-FR-056 | ✅ 구현됨 |
-| PatientBrowser | 검색 기능이 있는 환자/검사/시리즈 트리 브라우저 | SRS-FR-057 | ✅ 구현됨 |
-| ToolsPanel | Window/Level 컨트롤, 프리셋, 시각화 모드 | SRS-FR-058 | ✅ 구현됨 |
-| SegmentationPanel | 분할 도구 패널 (브러시, 지우개, 채우기, 폴리곤, 스마트 가위) | SRS-FR-024 | ✅ 구현됨 |
-| StatisticsPanel | ROI 통계 표시, 히스토그램, 다중 ROI 비교, CSV 내보내기 | SRS-FR-028 | ✅ 구현됨 |
+| EnhancedDicomParser | Detect and parse Enhanced CT/MR IODs | SRS-FR-049 | ✅ Implemented |
+| FrameExtractor | Extract individual frames from multi-frame pixel data | SRS-FR-049 | ✅ Implemented |
+| FunctionalGroupParser | Parse Shared/PerFrame FunctionalGroupsSequence | SRS-FR-049 | ✅ Implemented |
+| DimensionIndexSorter | Sort frames by DimensionIndexSequence | SRS-FR-049 | ✅ Implemented |
+| SeriesClassifier | Classify Enhanced series by type | SRS-FR-049 | ✅ Implemented |
 
-**Widget Hierarchy**:
+**Class Diagram**:
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│                          UI Widget Hierarchy                                  │
+│                    SDS-MOD-008: Enhanced DICOM Module                         │
 ├─────────────────────────────────────────────────────────────────────────────┤
 │                                                                               │
-│   MainWindow (QMainWindow)                                                   │
-│   │                                                                          │
-│   ├── MenuBar (QMenuBar)                                                     │
-│   │   ├── File Menu (Open, Save, Export, Close, Exit)                        │
-│   │   ├── Edit Menu (Undo, Redo, Preferences)                                │
-│   │   ├── View Menu (Layout, Presets, Window/Level)                          │
-│   │   ├── Tools Menu (Measure, Segment, Annotations)                         │
-│   │   ├── PACS Menu (Query, Retrieve, Send)                                  │
-│   │   └── Help Menu (About, Manual)                                          │
-│   │                                                                          │
-│   ├── ToolBar (QToolBar)                                                     │
-│   │   ├── Open Button                                                        │
-│   │   ├── Save Button                                                        │
-│   │   ├── PACS Button                                                        │
-│   │   ├── Separator                                                          │
-│   │   ├── Scroll Tool                                                        │
-│   │   ├── Zoom Tool                                                          │
-│   │   ├── Pan Tool                                                           │
-│   │   ├── Window/Level Tool                                                  │
-│   │   ├── Separator                                                          │
-│   │   ├── Distance Tool                                                      │
-│   │   ├── Angle Tool                                                         │
-│   │   ├── ROI Tool                                                           │
-│   │   ├── Separator                                                          │
-│   │   └── Segmentation Tool                                                  │
-│   │                                                                          │
-│   ├── Central Widget (QSplitter)                                             │
-│   │   │                                                                      │
-│   │   ├── Left Dock: PatientBrowser (QDockWidget)                            │
-│   │   │   ├── Patient Tree (QTreeView)                                       │
-│   │   │   │   ├── Patient Node                                               │
-│   │   │   │   │   ├── Study Node                                             │
-│   │   │   │   │   │   └── Series Node                                        │
-│   │   │   │   │   │       └── Image Count                                    │
-│   │   │   └── Series Thumbnail (QListView)                                   │
-│   │   │                                                                      │
-│   │   ├── Center: ViewportContainer                                          │
-│   │   │   │                                                                  │
-│   │   │   ├── Layout 1x1: Single Viewport                                    │
-│   │   │   │   └── QVTKOpenGLNativeWidget                                     │
-│   │   │   │                                                                  │
-│   │   │   ├── Layout 2x2: MPR + 3D                                           │
-│   │   │   │   ├── Axial View (Top-Left)                                      │
-│   │   │   │   ├── Coronal View (Top-Right)                                   │
-│   │   │   │   ├── Sagittal View (Bottom-Left)                                │
-│   │   │   │   └── 3D View (Bottom-Right)                                     │
-│   │   │   │                                                                  │
-│   │   │   └── Layout 1x3: MPR Only                                           │
-│   │   │       ├── Axial View                                                 │
-│   │   │       ├── Coronal View                                               │
-│   │   │       └── Sagittal View                                              │
-│   │   │                                                                      │
-│   │   └── Right Dock: ToolsPanel (QDockWidget)                               │
-│   │       │                                                                  │
-│   │       ├── Window/Level Panel (QGroupBox)                                 │
-│   │       │   ├── Window Slider                                              │
-│   │       │   ├── Level Slider                                               │
-│   │       │   └── Preset ComboBox                                            │
-│   │       │                                                                  │
-│   │       ├── Volume Rendering Panel (QGroupBox)                             │
-│   │       │   ├── Preset ComboBox                                            │
-│   │       │   ├── Transfer Function Editor                                   │
-│   │       │   └── Shading Controls                                           │
-│   │       │                                                                  │
-│   │       ├── Segmentation Panel (QGroupBox)                                 │
-│   │       │   ├── Algorithm ComboBox                                         │
-│   │       │   ├── Parameters                                                 │
-│   │       │   ├── Brush/Eraser Tools                                         │
-│   │       │   ├── Morphology Tools                                           │
-│   │       │   └── Label Manager                                              │
-│   │       │                                                                  │
-│   │       ├── Measurement Panel (QGroupBox)                                  │
-│   │       │   ├── Tool Selection                                             │
-│   │       │   ├── ROI List                                                   │
-│   │       │   └── Statistics Display                                         │
-│   │       │                                                                  │
-│   │       └── ROI Management Panel (QGroupBox)                               │
-│   │           ├── ROI List (QListWidget)                                     │
-│   │           ├── Add/Remove Buttons                                         │
-│   │           └── Properties Editor                                          │
-│   │                                                                          │
-│   └── StatusBar (QStatusBar)                                                 │
-│       ├── Patient Info Label                                                 │
-│       ├── Series Info Label                                                  │
-│       ├── Slice Position Label                                               │
-│       ├── Cursor Position Label (X, Y, Z)                                    │
-│       ├── Pixel Value Label (HU / Signal)                                    │
-│       └── Memory Usage Label                                                 │
+│   ┌───────────────────────────────────────────────────────────────────┐     │
+│   │                    EnhancedDicomParser                              │     │
+│   │  • detectEnhancedIOD(sopClassUID) → bool                          │     │
+│   │  • parseMultiFrame(path) → Result<EnhancedSeriesInfo>             │     │
+│   │  • assembleVolume(frames) → itk::Image<short,3>                   │     │
+│   └───────────────────────────┬─────────────────────────────────────┘      │
+│                               ↓                                              │
+│   ┌──────────────────────────────────────────────────────────────────┐      │
+│   │                    FunctionalGroupParser                           │      │
+│   │  ┌────────────────────────┐  ┌─────────────────────────────────┐│      │
+│   │  │ SharedFunctionalGroup  │  │ PerFrameFunctionalGroup         ││      │
+│   │  │ (5200,9229)            │  │ (5200,9230)                     ││      │
+│   │  │ • PixelValueTransform  │  │ • PlanePositionSequence         ││      │
+│   │  │ • FrameContentSequence │  │ • PlaneOrientationSequence      ││      │
+│   │  │ • PixelMeasures        │  │ • FrameContentSequence          ││      │
+│   │  └────────────────────────┘  └─────────────────────────────────┘│      │
+│   └──────────────────────────────────────────────────────────────────┘      │
+│                               ↓                                              │
+│   ┌──────────────────────────────────────────────────────────────────┐      │
+│   │                    DimensionIndexSorter                            │      │
+│   │  • parseDimensionIndex(0020,9222) → DimensionOrganization        │      │
+│   │  • sortFrames(frames, dimIndex) → vector<FrameInfo>              │      │
+│   │  • groupByDimension(frames, dimId) → map<int, vector<FrameInfo>> │      │
+│   └──────────────────────────────────────────────────────────────────┘      │
 │                                                                               │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
+**Key Data Structures**:
+
+```cpp
+struct EnhancedFrameInfo {
+    int frameIndex;
+    std::array<double, 3> imagePosition;
+    std::array<double, 6> imageOrientation;
+    double sliceThickness;
+    double rescaleSlope;
+    double rescaleIntercept;
+    std::optional<double> triggerTime;
+    std::optional<int> temporalPositionIndex;
+    std::map<uint32_t, int> dimensionIndices;  // dimension pointer → index value
+};
+
+struct EnhancedSeriesInfo {
+    std::string sopClassUID;
+    int numberOfFrames;
+    int rows, columns;
+    int bitsAllocated, bitsStored;
+    std::vector<EnhancedFrameInfo> frames;
+    // Shared metadata (common to all frames)
+    double pixelSpacingX, pixelSpacingY;
+};
+```
+
+**Key Design Decisions**:
+
+| Decision | Choice | Rationale |
+|----------|--------|-----------|
+| IOD Detection | SOP Class UID lookup | Deterministic, no ambiguity |
+| Frame Memory | On-demand extraction | Large multi-frame files may exceed memory if all loaded at once |
+| Classic Fallback | Auto-routing by SOP Class | Seamless backward compatibility with existing loader |
+| Pixel Data | Offset table + frame-by-frame | Required for encapsulated transfer syntaxes |
+
 ---
 
-## 4. Data Design
+### SDS-MOD-009: Cardiac CT Analysis Module
+
+**Traces to**: SRS-FR-050 ~ SRS-FR-053
+
+**역할**: ECG 게이트 심장 CT 위상 분리, 관상동맥 CTA 분석, 칼슘 스코어링 및 Cine MRI 시간축 표시 제공
+
+**Components**:
+
+| Component | Description | Traces to | Status |
+|-----------|-------------|-----------|--------|
+| CardiacPhaseDetector | Detect and separate ECG-gated cardiac phases | SRS-FR-050 | ✅ Implemented |
+| CoronaryCenterlineExtractor | Extract coronary artery centerlines (Frangi vesselness + minimal path) | SRS-FR-051 | ✅ Implemented |
+| CurvedPlanarReformatter | Generate CPR views along extracted centerlines | SRS-FR-051 | ✅ Implemented |
+| CalciumScorer | Compute Agatston, volume, and mass calcium scores | SRS-FR-052 | ✅ Implemented |
+| CineOrganizer | Detect and organize multi-phase cine MRI series | SRS-FR-053 | ✅ Implemented |
+
+**Class Diagram**:
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                SDS-MOD-009: Cardiac CT Analysis Module                        │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                               │
+│   ┌────────────────────────┐   ┌────────────────────────────────────────┐  │
+│   │ CardiacPhaseDetector   │   │ CoronaryCenterlineExtractor            │  │
+│   │                        │   │                                        │  │
+│   │ • detectECGGating()    │   │ • computeVesselness(image)             │  │
+│   │ • separatePhases()     │   │ • extractCenterline(seed, vesselness)  │  │
+│   │ • selectBestPhase()    │   │ • smoothCenterline(path)               │  │
+│   │ • getPhaseInfo()       │   │ • measureStenosis(centerline, image)   │  │
+│   └───────────┬────────────┘   └──────────────────┬─────────────────────┘  │
+│               ↓                                    ↓                        │
+│   ┌────────────────────────┐   ┌────────────────────────────────────────┐  │
+│   │ CalciumScorer          │   │ CurvedPlanarReformatter                │  │
+│   │                        │   │                                        │  │
+│   │ • computeAgatston()    │   │ • generateStraightenedCPR()            │  │
+│   │ • computeVolumeScore() │   │ • generateCrossSectionalCPR()          │  │
+│   │ • classifyRisk()       │   │ • computeStretchedCPR()                │  │
+│   │ • assignToArteries()   │   │                                        │  │
+│   └────────────────────────┘   └────────────────────────────────────────┘  │
+│                                                                               │
+│   ┌──────────────────────────────────────────────────────────────────────┐  │
+│   │                       CineOrganizer                                    │  │
+│   │  • detectCineSeries(dicomFiles) → CineSeriesInfo                      │  │
+│   │  • organizePhases(series) → vector<PhaseVolume>                       │  │
+│   │  • detectOrientation(series) → "SA"|"2CH"|"3CH"|"4CH"                │  │
+│   │  NOTE: Uses TemporalNavigator from SDS-MOD-007 for playback          │  │
+│   └──────────────────────────────────────────────────────────────────────┘  │
+│                                                                               │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Key Data Structures**:
+
+```cpp
+struct CardiacPhaseInfo {
+    int phaseIndex;
+    double triggerTime;        // ms from R-wave
+    double nominalPercentage;  // % of R-R interval
+    std::string phaseLabel;    // "75% diastole", "40% systole"
+};
+
+struct CalciumScoreResult {
+    double totalAgatston;
+    double volumeScore;        // mm³
+    double massScore;          // mg
+    std::map<std::string, double> perArteryScores;  // "LAD" → score
+    std::string riskCategory;  // "None", "Minimal", "Mild", "Moderate", "Severe"
+};
+
+struct CenterlinePoint {
+    std::array<double, 3> position;
+    double radius;             // estimated vessel radius
+    std::array<double, 3> tangent;
+};
+
+struct CineSeriesInfo {
+    int phaseCount;
+    int sliceCount;
+    double temporalResolution;
+    std::string orientation;   // "SA", "2CH", "3CH", "4CH"
+    std::vector<double> triggerTimes;
+};
+```
+
+**Key Design Decisions**:
+
+| Decision | Choice | Rationale |
+|----------|--------|-----------|
+| Vesselness Filter | Frangi (Hessian-based) | Well-validated for coronary artery detection in literature |
+| Centerline Tracking | Minimal path (fast marching) | Robust to noise, produces globally optimal path |
+| Phase Separation | Trigger Time grouping | Standard ECG-gated CT acquisition metadata |
+| TemporalNavigator Reuse | Composition (not inheritance) | Cardiac CT phases share same navigation pattern as 4D Flow |
+| Calcium Threshold | Fixed 130 HU (Agatston standard) | Clinical standard, non-configurable for reproducibility |
+
+---
+
+### SDS-MOD-010: Export Service Module
+
+**Traces to**: SRS-FR-054
+
+**역할**: 의료 리포트(PDF/HTML), 3D 메시(STL/OBJ/PLY), 측정 데이터(JSON/CSV), DICOM SR, CFD(EnSight), 연구용(MATLAB) 및 비디오 생성 등 다중 포맷 내보내기 제공
+
+**Components**:
+
+| Component | Description | Traces to | Status |
+|-----------|-------------|-----------|--------|
+| ReportGenerator | PDF/HTML medical imaging reports with customizable templates | SRS-FR-054.8 | ✅ Implemented |
+| DataExporter | NRRD/DICOM volumetric data export with metadata preservation | SRS-FR-054.1 | ✅ Implemented |
+| MeasurementSerializer | JSON/CSV measurement serialization with schema validation | SRS-FR-054.3 | ✅ Implemented |
+| MeshExporter | STL (binary/ASCII), OBJ (with materials), PLY mesh export | SRS-FR-054.2 | ✅ Implemented |
+| DicomSRWriter | DICOM Structured Report generation (SR IOD compliant) | SRS-FR-054.4 | ✅ Implemented |
+| EnsightExporter | CFD Ensight Gold format export for external analysis tools | SRS-FR-054.5 | ✅ Implemented |
+| MatlabExporter | MATLAB .mat v5 format export for research data | SRS-FR-054.6 | ✅ Implemented |
+| VideoExporter | AVI/MP4/MOV video generation from temporal sequences | SRS-FR-054.7 | ✅ Implemented |
+
+**Class Diagram**:
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                   SDS-MOD-010: Export Service Module                         │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                               │
+│   ┌──────────────────────────┐   ┌──────────────────────────────────────┐  │
+│   │ ReportGenerator          │   │ DataExporter                         │  │
+│   │                          │   │                                      │  │
+│   │ • generatePDF(data)      │   │ • exportNRRD(image, path)            │  │
+│   │ • generateHTML(data)     │   │ • exportDICOM(image, metadata, path) │  │
+│   │ • loadTemplate(name)     │   │ • exportWithMetadata(image, meta)    │  │
+│   │ • embedImages(images)    │   │                                      │  │
+│   └──────────────────────────┘   └──────────────────────────────────────┘  │
+│                                                                               │
+│   ┌──────────────────────────┐   ┌──────────────────────────────────────┐  │
+│   │ MeasurementSerializer    │   │ MeshExporter                         │  │
+│   │                          │   │                                      │  │
+│   │ • toJSON(measurements)   │   │ • exportSTL(mesh, path, binary)      │  │
+│   │ • toCSV(measurements)    │   │ • exportOBJ(mesh, materials, path)   │  │
+│   │ • fromJSON(json)         │   │ • exportPLY(mesh, path)              │  │
+│   │ • validateSchema(json)   │   │ • setCoordinateTransform(matrix)     │  │
+│   └──────────────────────────┘   └──────────────────────────────────────┘  │
+│                                                                               │
+│   ┌──────────────────────────┐   ┌──────────────────────────────────────┐  │
+│   │ DicomSRWriter            │   │ EnsightExporter                      │  │
+│   │                          │   │                                      │  │
+│   │ • createSR(measurements) │   │ • exportCase(velocity, mesh, path)   │  │
+│   │ • addCodedTerm(code)     │   │ • writeGeometry(mesh)                │  │
+│   │ • addMeasurement(data)   │   │ • writeVariable(field, name)         │  │
+│   │ • writeDICOM(path)       │   │ • writeTimesteps(times)              │  │
+│   └──────────────────────────┘   └──────────────────────────────────────┘  │
+│                                                                               │
+│   ┌──────────────────────────┐   ┌──────────────────────────────────────┐  │
+│   │ MatlabExporter           │   │ VideoExporter                        │  │
+│   │                          │   │                                      │  │
+│   │ • exportMat(data, path)  │   │ • setFormat(AVI/MP4/MOV)             │  │
+│   │ • addMatrix(name, data)  │   │ • setFPS(fps)                        │  │
+│   │ • addStruct(name, fields)│   │ • setCodec(codec)                    │  │
+│   │ • addCellArray(name, arr)│   │ • addFrame(image)                    │  │
+│   └──────────────────────────┘   │ • addOverlay(overlay)                │  │
+│                                   │ • finalize(path)                     │  │
+│                                   └──────────────────────────────────────┘  │
+│                                                                               │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Key Data Structures**:
+
+```cpp
+struct ExportConfig {
+    std::string outputPath;
+    std::string format;        // "nrrd", "dicom", "stl", "obj", "ply", "json", "csv"
+    bool preserveMetadata;
+    std::optional<std::array<std::array<double, 4>, 4>> coordinateTransform;
+};
+
+struct ReportConfig {
+    std::string templateName;  // "standard", "cardiac", "flow"
+    std::string outputFormat;  // "pdf", "html"
+    bool embedImages;
+    std::vector<std::string> sections;  // sections to include
+};
+
+struct VideoConfig {
+    std::string format;        // "avi", "mp4", "mov"
+    int fps;                   // 1-60
+    std::string codec;         // "h264", "mjpeg", "raw"
+    int width, height;
+    bool includeOverlays;
+};
+```
+
+**Key Design Decisions**:
+
+| Decision | Choice | Rationale |
+|----------|--------|-----------|
+| Export Architecture | Strategy pattern per format | Each format has unique requirements; isolates format-specific logic |
+| DICOM SR | IOD-compliant generation | Ensures interoperability with clinical systems |
+| STL Binary/ASCII | User-selectable mode | Binary for efficiency, ASCII for debugging and compatibility |
+| Video Encoding | FFmpeg-based pipeline | Industry standard, wide codec support, cross-platform |
+| MATLAB Format | .mat v5 specification | Broad MATLAB/Octave compatibility |
+
+---
+
+## 4. 데이터 설계
 
 ### SDS-DATA-001: Image Data Structures
 
 **Traces to**: SRS-DR-001 ~ SRS-DR-005
 
 ```cpp
-// Core Image Types (include/core/types.hpp)
+// Core Image Types (include/core/image_converter.hpp)
 namespace dicom_viewer {
 
 // ITK Image Types
@@ -1296,7 +984,7 @@ using VTKPolyDataPointer = vtkSmartPointer<vtkPolyData>;
 **Traces to**: SRS-DR-006 ~ SRS-DR-010
 
 ```cpp
-// Metadata Structures (include/core/metadata.hpp)
+// Metadata Structures (include/core/dicom_loader.hpp)
 namespace dicom_viewer {
 
 struct PatientInfo {
@@ -1352,14 +1040,14 @@ struct ImageInfo {
 **Traces to**: SRS-DR-011 ~ SRS-DR-015
 
 ```cpp
-// Segmentation Structures (include/core/segmentation_types.hpp)
+// Segmentation Structures (include/services/segmentation/segmentation_label.hpp)
 namespace dicom_viewer {
 
 // Label Information
 struct LabelInfo {
     uint8_t labelValue;
     std::string name;
-    QColor color;
+    LabelColor color;  // normalized RGBA [0.0, 1.0]
     bool visible;
     double opacity;
 };
@@ -1398,6 +1086,32 @@ struct MorphologyParams {
     int radius;
 };
 
+// Manual Segmentation Tools (SRS-FR-023)
+enum class SegmentationTool {
+    None, Brush, Eraser, Fill, Freehand, Polygon, SmartScissors
+};
+enum class BrushShape { Circle, Square };
+
+struct BrushParameters {
+    int size = 5;                // 1-50 pixels
+    BrushShape shape = BrushShape::Circle;
+};
+
+struct FillParameters {
+    bool use8Connectivity = false;
+    double tolerance = 0.0;
+};
+
+struct SmartScissorsParameters {
+    double gradientWeight = 0.43;      // Weight for gradient magnitude
+    double directionWeight = 0.43;     // Weight for gradient direction
+    double laplacianWeight = 0.14;     // Weight for Laplacian zero-crossing
+    double gaussianSigma = 1.5;        // Smoothing sigma (1.0-5.0)
+    bool enableSmoothing = true;
+    double closeThreshold = 10.0;      // Auto-close distance
+    bool fillInterior = true;
+};
+
 // Segmentation Result
 struct SegmentationResult {
     MaskPointer mask;
@@ -1416,7 +1130,7 @@ struct SegmentationResult {
 **Traces to**: SRS-DR-016 ~ SRS-DR-020
 
 ```cpp
-// Measurement Structures (include/core/measurement_types.hpp)
+// Measurement Structures (include/services/measurement/measurement_types.hpp)
 namespace dicom_viewer {
 
 // Point Types
@@ -1434,7 +1148,7 @@ struct ROI {
     Point2D center;                 // Ellipse/Rectangle
     Point2D axes;                   // Ellipse (semi-axes) / Rectangle (half-size)
     int sliceIndex;
-    QColor color;
+    LabelColor color;  // normalized RGBA [0.0, 1.0]
     bool visible;
 };
 
@@ -1448,7 +1162,7 @@ struct MeasurementResult {
     std::string unit;               // mm, mm², cm³, degrees
     std::vector<Point3D> points;    // Points used for measurement
     int sliceIndex;                 // For 2D measurements
-    QColor color;
+    LabelColor color;  // normalized RGBA [0.0, 1.0]
     bool visible;
 };
 
@@ -1488,7 +1202,7 @@ struct AnalysisReport {
 
 {% raw %}
 ```cpp
-// Transfer Function Structures (include/core/transfer_function.hpp)
+// Transfer Function Structures (include/services/transfer_function_manager.hpp)
 namespace dicom_viewer {
 
 struct ColorPoint {
@@ -1545,38 +1259,201 @@ const std::vector<TransferFunctionPreset> CT_PRESETS = {
 
 ---
 
-## 5. Interface Design
+### SDS-DATA-006: Flow Data Structures
+
+**Traces to**: SRS-FR-043 ~ SRS-FR-048
+
+```cpp
+namespace dicom_viewer {
+
+// --- Vendor identification ---
+
+enum class FlowVendorType {
+    Unknown,
+    Siemens,    // Enhanced MR IOD, (0051,1014)
+    Philips,    // Classic MR, (2005,1071) scale slope
+    GE          // Classic MR, (0019,10cc)
+};
+
+// --- Velocity component classification ---
+
+enum class VelocityComponent {
+    Magnitude,  // Magnitude image (no velocity encoding)
+    Vx,         // Velocity encoding in X (R/L)
+    Vy,         // Velocity encoding in Y (A/P)
+    Vz          // Velocity encoding in Z (S/I)
+};
+
+// --- Flow DICOM parsing result ---
+
+struct FlowSeriesInfo {
+    FlowVendorType vendor;
+    int phaseCount;                     // Number of cardiac phases
+    float temporalResolution;           // ms between phases
+    std::array<float, 3> venc;          // VENC per axis (cm/s)
+    bool isSignedPhase;                 // Signed vs unsigned encoding
+
+    // Frame sorting matrix: [phaseIndex][component] → DICOM file path
+    std::vector<std::map<VelocityComponent, std::vector<std::string>>> frameMatrix;
+
+    // Metadata
+    std::string patientId;
+    std::string studyDate;
+    std::string seriesDescription;
+};
+
+// --- Assembled velocity phase ---
+
+struct VelocityPhase {
+    using VectorImageType = itk::VectorImage<float, 3>;     // 3-component (Vx, Vy, Vz)
+    using ScalarImageType = itk::Image<float, 3>;
+
+    VectorImageType::Pointer velocityField;    // Corrected velocity (cm/s)
+    ScalarImageType::Pointer magnitudeImage;   // Magnitude for masking
+    int phaseIndex;                            // Cardiac phase index [0, N-1]
+    float triggerTime;                         // ms from R-wave
+};
+
+// --- Phase correction configuration ---
+
+struct PhaseCorrectionConfig {
+    bool enableAliasingUnwrap = true;
+    float unwrapThreshold = 0.8f;       // × VENC
+
+    bool enableEddyCurrentCorrection = true;
+    int eddyPolynomialOrder = 2;        // 2nd-order default
+
+    bool enableMaxwellCorrection = false; // Only when gradient info available
+};
+
+// --- Flow visualization ---
+
+enum class FlowVisualizationType {
+    Streamlines,
+    Pathlines,
+    VectorGlyphs
+};
+
+enum class ColorMappingMode {
+    VelocityMagnitude,    // [0, VENC], Rainbow/Jet
+    VelocityComponent,    // [-VENC, VENC], Diverging (blue-white-red)
+    FlowDirection,        // RGB encoding
+    TriggerTime           // [0, RR_interval], Sequential (viridis)
+};
+
+struct FlowVisualizationParams {
+    FlowVisualizationType type = FlowVisualizationType::Streamlines;
+    ColorMappingMode colorMode = ColorMappingMode::VelocityMagnitude;
+
+    // Streamline parameters
+    float maxPropagation = 200.0f;      // mm
+    float terminalSpeed = 0.1f;         // cm/s
+    float tubeRadius = 0.5f;            // mm
+    int tubeSides = 8;
+
+    // Glyph parameters
+    int skipFactor = 4;                 // Subsample grid for glyphs
+
+    // Seed geometry
+    // Defined by: center point + normal (plane), or 3 points, or volume bounds
+};
+
+// --- Flow quantification results ---
+
+struct FlowMeasurement {
+    float flowRate;                     // mL/s (instantaneous)
+    float meanVelocity;                 // cm/s (through-plane mean)
+    float maxVelocity;                  // cm/s (through-plane max)
+    float area;                         // cm² (vessel cross-section area)
+    int phaseIndex;
+    float triggerTime;                  // ms
+};
+
+struct TimeVelocityCurve {
+    std::vector<FlowMeasurement> measurements;  // One per cardiac phase
+    float strokeVolume;                 // mL (integral of positive flow)
+    float regurgitantVolume;            // mL (integral of negative flow)
+    float regurgitantFraction;          // % (regurgitant / stroke × 100)
+    float peakVelocity;                 // cm/s
+    float meanFlowRate;                 // mL/s
+};
+
+// --- Hemodynamic analysis results ---
+
+struct WSSResult {
+    using ImageType = itk::Image<float, 3>;
+    ImageType::Pointer tawssMap;        // Time-Averaged WSS (Pa)
+    ImageType::Pointer osiMap;          // Oscillatory Shear Index [0, 0.5]
+    float meanTAWSS;                    // Pa (spatial average)
+    float maxTAWSS;                     // Pa
+    float meanOSI;
+};
+
+struct HemodynamicResults {
+    float tke;                          // J/m³ (spatially averaged TKE)
+    float pressureGradient;             // mmHg (simplified Bernoulli: 4×V²max)
+
+    using VectorImageType = itk::VectorImage<float, 3>;
+    VectorImageType::Pointer vorticityField;     // 1/s
+    VectorImageType::Pointer helicityField;      // m/s²
+};
+
+// --- Temporal navigation ---
+
+struct PlaybackState {
+    int currentPhase = 0;
+    int totalPhases = 0;
+    bool isPlaying = false;
+    float frameRate = 15.0f;            // fps
+    float speedMultiplier = 1.0f;       // 0.5x, 1x, 2x, 4x
+};
+
+struct CacheStatus {
+    std::set<int> cachedPhases;         // Phase indices currently in memory
+    size_t memoryUsed = 0;              // bytes
+    size_t memoryBudget = 0;            // bytes
+    int windowCenter = 0;               // Current center of sliding window
+    int windowSize = 5;                 // Total phases in window (±2)
+};
+
+} // namespace dicom_viewer
+```
+
+---
+
+## 5. 인터페이스 설계
 
 ### SDS-IF-001: 서비스 파사드 인터페이스 — 향후 설계 참고
 
 **Traces to**: SRS-IF-001 ~ SRS-IF-010
 
-> **미구현 — 설계 참고 전용**
+> **미구현 — 설계 참고용**
 >
-> 아래 인터페이스 클래스 (`IImageService`, `IRenderService`, `IMeasurementService`,
-> `INetworkService`)는 현재 코드베이스에 **구현되어 있지 않습니다**. 원래 파사드 패턴 설계를
-> 나타내며, 향후 의존성 주입 리팩터링을 위한 참고로 유지됩니다.
+> The interface classes below (`IImageService`, `IRenderService`, `IMeasurementService`,
+> `INetworkService`) are **not implemented** in the current codebase. They represent the
+> original facade pattern design and are retained as a reference for potential future
+> refactoring toward dependency injection.
 >
-> **현재 아키텍처**: 코드베이스는 **직접 컴포넌트 접근** 방식을 사용합니다 — UI와 서비스 코드가
-> 파사드 계층 없이 개별 컴포넌트 클래스를 직접 인스턴스화합니다.
-> 실제 컴포넌트 헤더는 `include/services/`를 참조하세요.
+> **Current Architecture**: The codebase uses **direct component access** — UI and service
+> code instantiate individual component classes directly without a facade layer.
+> See `include/services/` for actual component headers.
 
-**설계 인터페이스 → 실제 컴포넌트 매핑**:
+**Design Interface → Actual Component Mapping**:
 
-| 설계 인터페이스 | 실제 컴포넌트 (직접 접근) |
-|----------------|--------------------------|
-| `IImageService` | `DicomLoader`, `SeriesBuilder`, `GaussianSmoother`, `AnisotropicDiffusionFilter`, `N4BiasCorrector`, `IsotropicResampler`, `ThresholdSegmenter`, `RegionGrowingSegmenter`, `LevelSetSegmenter`, `WatershedSegmenter`, `MorphologyProcessor` |
-| `IRenderService` | `VolumeRenderer`, `SurfaceRenderer`, `MprRenderer`, `ObliqueSliceRenderer`, `TransferFunctionManager` |
-| `IMeasurementService` | `LinearMeasurementTool`, `AreaMeasurementTool`, `VolumeMeasurementTool`, `RoiStatistics`, `ShapeAnalyzer`, `ReportGenerator` |
-| `INetworkService` | `DicomEchoScu`, `DicomFindScu`, `DicomMoveScu`, `DicomStoreScp`, `PacsConfig` |
+| Design Interface | Actual Components (Direct Access) |
+|-----------------|-----------------------------------|
+| `IImageService` | `DicomLoader`, `SeriesBuilder`, `GaussianSmoother`, `AnisotropicDiffusionFilter`, `N4BiasCorrector`, `IsotropicResampler`, `ThresholdSegmenter`, `RegionGrowingSegmenter`, `LevelSetSegmenter`, `WatershedSegmenter`, `MorphologicalProcessor` |
+| `IRenderService` | `VolumeRenderer`, `SurfaceRenderer`, `MPRRenderer`, `ObliqueResliceRenderer`, `TransferFunctionManager` |
+| `IMeasurementService` | `LinearMeasurementTool`, `AreaMeasurementTool`, `VolumeCalculator`, `ROIStatistics`, `ShapeAnalyzer`, `ReportGenerator` |
+| `INetworkService` | `DicomEchoScu`, `DicomFindScu`, `DicomMoveScu`, `DicomStoreScp`, `PacsConfigManager` |
 
 <details>
 <summary><strong>향후 설계 참고 — 인터페이스 정의 (클릭하여 펼치기)</strong></summary>
 
 ```cpp
-// Service Interfaces — 향후 설계 참고 (미구현)
-// 현재 코드베이스는 이 인터페이스를 사용하지 않습니다.
-// 실제 컴포넌트 클래스는 위의 매핑 테이블을 참조하세요.
+// Service Interfaces — FUTURE DESIGN REFERENCE (not implemented)
+// The current codebase does NOT use these interfaces.
+// See the mapping table above for actual component classes.
 namespace dicom_viewer {
 
 // Image Service Interface
@@ -1630,7 +1507,7 @@ public:
     virtual void enableMIP(bool enable) = 0;
 
     // Surface Rendering
-    virtual void renderSurface(double threshold, const QColor& color, double opacity) = 0;
+    virtual void renderSurface(double threshold, const std::array<double, 4>& rgbaColor, double opacity) = 0;
     virtual void renderMultiSurface(const std::vector<SurfaceParams>& surfaces) = 0;
     virtual void exportSurface(const std::filesystem::path& path, SurfaceFormat format) = 0;
 
@@ -1656,7 +1533,7 @@ public:
     virtual MeasurementResult measureCobbAngle(const std::vector<Point3D>& points) = 0;
 
     // Area Measurements
-    virtual ROI createEllipseROI(const Point2D& center, const Point2D& axes, int slice) = 0;
+    // Server and client instantiate concrete services directly; legacy facade sketch omitted.
     virtual ROI createPolygonROI(const std::vector<Point2D>& points, int slice) = 0;
     virtual ROI createFreehandROI(const std::vector<Point2D>& points, int slice) = 0;
     virtual double calculateROIArea(const ROI& roi) = 0;
@@ -1716,361 +1593,81 @@ public:
 
 ---
 
-### SDS-IF-002: Signal/Slot 인터페이스 (Qt) — 설계 참고
+### SDS-IF-002: Server REST API & Binary WebSocket v2 Interfaces
 
-**Traces to**: SRS-IF-011 ~ SRS-IF-015
+**Traces to**: SRS-IF-004, SRS-FR-039, SRS-FR-040
 
-> **설계 참고**: 아래 통합 시그널 클래스 (`ViewportSignals`, `PatientBrowserSignals`,
-> `ToolsPanelSignals`)는 별도 클래스로 **구현되어 있지 않습니다**. 현재 코드베이스에서
-> Qt 시그널은 **각 패널/위젯 클래스 내부에 직접 정의**되어 있습니다 (예:
-> `SegmentationPanel::toolChanged`, `StatisticsPanel::exportRequested`,
-> `PatientBrowser::seriesSelected`). 별도의 `signals.hpp` 파일은 존재하지 않습니다.
+**Architecture**: `ApiServer` (`server/src/api/api_server.hpp`) exposes versioned JSON endpoints under `/api/v1/*` protected by `JwtMiddleware`, `RbacChecker`, and CSRF headers (`X-CSRF-Token`), while `WebSocketFrameStreamer` (`include/services/render/websocket_frame_streamer.hpp`) streams offscreen rendered frames over binary WebSocket connections.
 
-```cpp
-// UI Signal/Slot Interfaces — 설계 참고 (별도 클래스로 미구현)
-// 실제 시그널은 각 패널/위젯 클래스 내부에 정의되어 있습니다.
-namespace dicom_viewer {
+#### Server REST Endpoints (`server/src/api/*_routes.cpp`)
 
-// Viewport Signals
-class ViewportSignals : public QObject {
-    Q_OBJECT
-signals:
-    void sliceChanged(int slice, MPROrientation orientation);
-    void windowLevelChanged(double window, double level);
-    void cursorPositionChanged(const Point3D& position);
-    void pixelValueChanged(double value);
-    void roiSelected(int roiId);
-    void measurementCompleted(const MeasurementResult& result);
-    void segmentationCompleted(const SegmentationResult& result);
-};
+| Prefix | Module | Key Operations |
+|--------|--------|----------------|
+| `/api/v1/health` | `health_routes` | Server readiness, `version` (`0.3.0`), `activeSessions` |
+| `/api/v1/auth` | `auth_routes` | Login, LDAP/OIDC token exchange, refresh, logout |
+| `/api/v1/sessions` | `session_routes` | Create/configure/destroy stateful `RenderSession` |
+| `/api/v1/studies` | `study_routes` | Scan/upload DICOM studies and query series metadata |
+| `/api/v1/pacs` | `pacs_routes` | C-ECHO, C-FIND, C-MOVE, SCP status, JSON server profiles |
+| `/api/v1/render` | `render_routes` | Volume presets, MPR slice/W-L, oblique planes, surfaces |
+| `/api/v1/segmentation` | `segmentation_routes` | Auto/manual segmentation, masks, labels, undo/redo |
+| `/api/v1/measurements` | `measurement_routes` | Distance, angle, ROI stats, volume, shape metrics |
+| `/api/v1/flow` | `flow_routes` | 4D Flow velocity assembly, VENC unwrap, WSS/OSI/TKE |
+| `/api/v1/cardiac` | `cardiac_routes` | Cardiac phase separation, coronary CPR, Agatston scoring |
+| `/api/v1/export` | `export_routes` | NRRD, STL/OBJ/PLY, DICOM SR, EnSight, `.mat`, video, PDF/HTML |
 
-// Patient Browser Signals
-class PatientBrowserSignals : public QObject {
-    Q_OBJECT
-signals:
-    void seriesSelected(const std::string& seriesUid);
-    void seriesDoubleClicked(const std::string& seriesUid);
-    void studySelected(const std::string& studyUid);
-};
+#### Binary WebSocket v2 Frame Header (`FRAME_HEADER_SIZE = 16`, `client/src/types/websocket.ts`)
 
-// Tools Panel Signals
-class ToolsPanelSignals : public QObject {
-    Q_OBJECT
-signals:
-    void presetChanged(const std::string& presetName);
-    void windowLevelChanged(double window, double level);
-    void toolSelected(ToolType tool);
-    void segmentationRequested(const SegmentationParams& params);
-    void morphologyRequested(const MorphologyParams& params);
-    void labelSelected(int labelId);
-};
+```
+Offset  Size  Field         Values / Description
+0       1B    version       0x02 (WebSocket Binary Protocol v2)
+1       1B    frame_type    0=RGBA, 1=JPEG, 2=PNG (client) / Full=0, Delta=1 (encoder)
+2       2B    channel_id    0=Volume3D, 1=AxialMPR, 2=SagittalMPR, 3=CoronalMPR
+4       4B    width         Frame width in pixels (uint32)
+8       4B    height        Frame height in pixels (uint32)
+12      4B    data_length   Encoded payload byte length (uint32)
+16+     M B   imageData     Encoded frame or dirty-region bytes
+```
 
-} // namespace dicom_viewer
+#### Client-to-Server Input Events (JSON Text Frame)
+
+```json
+{"type":"mousemove","channelId":0,"x":512,"y":384,"button":1,"modifiers":{"ctrl":false,"shift":false,"alt":false,"meta":false}}
 ```
 
 ---
 
-## 6. Sequence Diagrams
+## 6. 시퀀스 다이어그램
 
 ### SDS-SEQ-001: DICOM Series Loading Sequence
 
 **Traces to**: SRS-FR-001, SRS-FR-002, SRS-FR-003, SRS-FR-004
 
-#### Mermaid Version
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User
-    participant MW as MainWindow
-    participant IS as ImageService
-    participant DL as DicomLoader
-    participant IB as ImageBridge
-
-    User->>MW: Open Directory
-    MW->>IS: loadSeries(path)
-    IS->>DL: scanDirectory(path)
-
-    loop for each *.dcm file
-        DL->>DL: pacs::dicom_file::open()
-        DL->>DL: extractSliceInfo()
-    end
-
-    DL-->>IS: SliceInfo[]
-    IS->>DL: sortSlices(instanceNumber)
-    IS->>DL: buildVolume()
-    DL-->>IS: ITK Image<short,3>
-
-    IS->>IB: toVTK(itkImage)
-    IB-->>IS: vtkImageData
-
-    IS-->>MW: ImageData
-    MW->>MW: updateViews()
-    MW-->>User: Display Volume
-
-    Note over DL,IB: HU 변환: StoredValue × RescaleSlope + RescaleIntercept
-```
-
-#### ASCII Version
-
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                    DICOM Series Loading Sequence                             │
-├─────────────────────────────────────────────────────────────────────────────┤
-│                                                                               │
-│   User        MainWindow      ImageService      DicomLoader      ImageBridge │
-│    │              │                │                │                │       │
-│    │  Open Dir    │                │                │                │       │
-│    │─────────────>│                │                │                │       │
-│    │              │  loadSeries()  │                │                │       │
-│    │              │───────────────>│                │                │       │
-│    │              │                │  scanDirectory()                │       │
-│    │              │                │───────────────>│                │       │
-│    │              │                │                │                │       │
-│    │              │                │  for each file:│                │       │
-│    │              │                │  ┌─────────────┤                │       │
-│    │              │                │  │ pacs::dicom_file::open()     │       │
-│    │              │                │  │ extractSliceInfo()           │       │
-│    │              │                │  └─────────────┤                │       │
-│    │              │                │                │                │       │
-│    │              │                │  SliceInfo[]   │                │       │
-│    │              │                │<───────────────│                │       │
-│    │              │                │                │                │       │
-│    │              │                │  sortSlices()  │                │       │
-│    │              │                │───────────────>│                │       │
-│    │              │                │                │                │       │
-│    │              │                │  buildVolume() │                │       │
-│    │              │                │───────────────>│                │       │
-│    │              │                │                │                │       │
-│    │              │                │  ITK Image     │                │       │
-│    │              │                │<───────────────│                │       │
-│    │              │                │                │                │       │
-│    │              │                │  toVTK()       │                │       │
-│    │              │                │────────────────────────────────>│       │
-│    │              │                │                │                │       │
-│    │              │                │  VTK ImageData │                │       │
-│    │              │                │<────────────────────────────────│       │
-│    │              │                │                │                │       │
-│    │              │   ImageData    │                │                │       │
-│    │              │<───────────────│                │                │       │
-│    │              │                │                │                │       │
-│    │              │  updateViews() │                │                │       │
-│    │              │─────┐          │                │                │       │
-│    │              │     │          │                │                │       │
-│    │              │<────┘          │                │                │       │
-│    │   Display    │                │                │                │       │
-│    │<─────────────│                │                │                │       │
-│    │              │                │                │                │       │
-│                                                                               │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/sds-seq-001-dicom-loading-dark.svg">
+  <img src="assets/diagrams/sds-seq-001-dicom-loading.svg" alt="SDS-SEQ-001 DICOM Series Loading Sequence">
+</picture>
 
 ---
 
 ### SDS-SEQ-002: Segmentation Workflow Sequence
 
-**Traces to**: SRS-FR-021 ~ SRS-FR-035
+**Traces to**: SRS-FR-020 ~ SRS-FR-025, SRS-FR-042
 
-#### Mermaid Version
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User
-    participant SP as SegPanel
-    participant TC as ToolController
-    participant IS as ImageService
-    participant SG as Segmentor
-    participant RS as RenderService
-
-    User->>SP: Select Algorithm (Region Growing)
-    User->>SP: Set Seed Point
-    SP->>TC: onSeedPoint(x, y, z)
-
-    User->>SP: Execute Segmentation
-    SP->>TC: segment()
-    TC->>IS: regionGrow(seedPoint, params)
-    IS->>SG: execute(image, seed, threshold)
-
-    Note over SG: ITK ConnectedThreshold<br/>또는 NeighborhoodConnected
-
-    SG-->>IS: Mask (itk::Image<uint8_t,3>)
-    IS-->>TC: MaskData
-
-    TC->>RS: setMaskData(mask)
-    TC->>RS: renderOverlay(mask, color)
-    RS-->>SP: Result (overlaid view)
-
-    User->>SP: Apply Morphology (Fill Holes)
-    SP->>TC: morphology(FILL_HOLES)
-    TC->>IS: fillHoles(mask)
-    IS-->>TC: Updated Mask
-
-    TC->>RS: updateOverlay()
-    RS-->>User: Display Final Mask
-```
-
-#### ASCII Version
-
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                      Segmentation Workflow Sequence                          │
-├─────────────────────────────────────────────────────────────────────────────┤
-│                                                                               │
-│   User     SegPanel    ToolCtrl   ImageService   Segmentor    RenderService │
-│    │          │           │            │             │              │        │
-│    │ Select   │           │            │             │              │        │
-│    │ Algorithm│           │            │             │              │        │
-│    │─────────>│           │            │             │              │        │
-│    │          │           │            │             │              │        │
-│    │ Set Seed │           │            │             │              │        │
-│    │ Point    │           │            │             │              │        │
-│    │─────────>│           │            │             │              │        │
-│    │          │  onSeed() │            │             │              │        │
-│    │          │──────────>│            │             │              │        │
-│    │          │           │            │             │              │        │
-│    │ Execute  │           │            │             │              │        │
-│    │─────────>│           │            │             │              │        │
-│    │          │ segment() │            │             │              │        │
-│    │          │──────────>│            │             │              │        │
-│    │          │           │ regionGrow()             │              │        │
-│    │          │           │───────────>│             │              │        │
-│    │          │           │            │  execute()  │              │        │
-│    │          │           │            │────────────>│              │        │
-│    │          │           │            │             │              │        │
-│    │          │           │            │  Mask       │              │        │
-│    │          │           │            │<────────────│              │        │
-│    │          │           │            │             │              │        │
-│    │          │           │ Mask       │             │              │        │
-│    │          │           │<───────────│             │              │        │
-│    │          │           │            │             │              │        │
-│    │          │           │ setMaskData()            │              │        │
-│    │          │           │─────────────────────────────────────────>│        │
-│    │          │           │            │             │              │        │
-│    │          │           │ renderOverlay()          │              │        │
-│    │          │           │─────────────────────────────────────────>│        │
-│    │          │           │            │             │              │        │
-│    │          │ Result    │            │             │              │        │
-│    │          │<──────────│            │             │              │        │
-│    │          │           │            │             │              │        │
-│    │ Apply    │           │            │             │              │        │
-│    │ Morphology           │            │             │              │        │
-│    │─────────>│           │            │             │              │        │
-│    │          │ morph()   │            │             │              │        │
-│    │          │──────────>│            │             │              │        │
-│    │          │           │ fillHoles()│             │              │        │
-│    │          │           │───────────>│             │              │        │
-│    │          │           │            │             │              │        │
-│    │          │           │ Updated Mask             │              │        │
-│    │          │           │<───────────│             │              │        │
-│    │          │           │            │             │              │        │
-│    │   Display│           │            │             │              │        │
-│    │<─────────│           │            │             │              │        │
-│    │          │           │            │             │              │        │
-│                                                                               │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/sds-seq-002-segmentation-workflow-dark.svg">
+  <img src="assets/diagrams/sds-seq-002-segmentation-workflow.svg" alt="SDS-SEQ-002 Segmentation Workflow Sequence">
+</picture>
 
 ---
 
 ### SDS-SEQ-003: Measurement and Statistics Sequence
 
-**Traces to**: SRS-FR-036 ~ SRS-FR-048
+**Traces to**: SRS-FR-026 ~ SRS-FR-031
 
-#### Mermaid Version
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User
-    participant VP as Viewport
-    participant TC as ToolController
-    participant MS as MeasureService
-    participant SC as StatsCalculator
-    participant MP as MeasurePanel
-
-    User->>VP: Select ROI Tool (Ellipse)
-    VP->>TC: setTool(ROI_ELLIPSE)
-
-    User->>VP: Draw ROI on Image
-    VP->>TC: onDraw(points[])
-
-    User->>VP: Complete ROI
-    VP->>TC: onComplete()
-    TC->>MS: createROI(type, points)
-    TC->>MS: addROI(roi)
-
-    MS->>MS: calcArea(roi)
-    MS->>SC: calcStats(imageData, roi)
-
-    Note over SC: 통계 계산:<br/>Mean, StdDev, Min, Max,<br/>Percentiles
-
-    SC-->>MS: Statistics{mean, std, min, max, ...}
-    MS-->>TC: MeasurementResult
-
-    TC->>MP: updatePanel(result)
-    MP-->>User: Display Statistics
-
-    VP-->>User: Show ROI Overlay with Values
-```
-
-#### ASCII Version
-
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                   Measurement and Statistics Sequence                        │
-├─────────────────────────────────────────────────────────────────────────────┤
-│                                                                               │
-│   User    Viewport    ToolCtrl   MeasureService   StatsCalc    MeasurePanel │
-│    │         │           │            │              │              │        │
-│    │ Select  │           │            │              │              │        │
-│    │ ROI Tool│           │            │              │              │        │
-│    │────────>│           │            │              │              │        │
-│    │         │ setTool() │            │              │              │        │
-│    │         │──────────>│            │              │              │        │
-│    │         │           │            │              │              │        │
-│    │ Draw ROI│           │            │              │              │        │
-│    │────────>│           │            │              │              │        │
-│    │         │  onDraw() │            │              │              │        │
-│    │         │──────────>│            │              │              │        │
-│    │         │           │ createROI()│              │              │        │
-│    │         │           │───────────>│              │              │        │
-│    │         │           │            │              │              │        │
-│    │ Complete│           │            │              │              │        │
-│    │ ROI     │           │            │              │              │        │
-│    │────────>│           │            │              │              │        │
-│    │         │onComplete()            │              │              │        │
-│    │         │──────────>│            │              │              │        │
-│    │         │           │  addROI()  │              │              │        │
-│    │         │           │───────────>│              │              │        │
-│    │         │           │            │              │              │        │
-│    │         │           │ calcArea() │              │              │        │
-│    │         │           │───────────>│              │              │        │
-│    │         │           │            │              │              │        │
-│    │         │           │ calcStats()│              │              │        │
-│    │         │           │───────────>│              │              │        │
-│    │         │           │            │  calculate() │              │        │
-│    │         │           │            │─────────────>│              │        │
-│    │         │           │            │              │              │        │
-│    │         │           │            │  Statistics  │              │        │
-│    │         │           │            │<─────────────│              │        │
-│    │         │           │            │              │              │        │
-│    │         │           │ Statistics │              │              │        │
-│    │         │           │<───────────│              │              │        │
-│    │         │           │            │              │              │        │
-│    │         │           │ updatePanel()             │              │        │
-│    │         │           │───────────────────────────────────────────>│        │
-│    │         │           │            │              │              │        │
-│    │ Display │           │            │              │              │        │
-│    │<────────│           │            │              │              │        │
-│    │         │           │            │              │              │        │
-│    │ Show    │           │            │              │              │        │
-│    │ Stats   │           │            │              │              │        │
-│    │<────────────────────────────────────────────────────────────────│        │
-│    │         │           │            │              │              │        │
-│                                                                               │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/sds-seq-003-measurement-stats-dark.svg">
+  <img src="assets/diagrams/sds-seq-003-measurement-stats.svg" alt="SDS-SEQ-003 Measurement and Statistics Sequence">
+</picture>
 
 ---
 
@@ -2078,95 +1675,47 @@ sequenceDiagram
 
 **Traces to**: SRS-FR-005, SRS-FR-006
 
-#### Mermaid Version
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User
-    participant TP as ToolsPanel
-    participant RC as RenderController
-    participant RS as RenderService
-    participant VR as VolumeRenderer
-    participant VTK as VTK Pipeline
-
-    User->>TP: Select Preset (e.g., CT_BONE)
-    TP->>RC: setPreset(CT_BONE)
-    RC->>RS: apply(preset)
-    RS->>VR: setPreset(preset)
-
-    VR->>VR: setColorTransferFunction()
-    VR->>VTK: AddRGBPoint(hu, r, g, b)
-
-    VR->>VR: setOpacityTransferFunction()
-    VR->>VTK: AddPoint(hu, opacity)
-
-    VR->>VR: setShading(ambient, diffuse, specular)
-
-    Note over VR,VTK: GPU Volume Ray Casting:<br/>vtkGPUVolumeRayCastMapper
-
-    VR->>VTK: render()
-    VTK->>VTK: Render()
-
-    VTK-->>User: Display Volume
-
-    opt User adjusts W/L
-        User->>TP: Adjust Window/Level
-        TP->>RC: setWindowLevel(w, l)
-        RC->>RS: updateWindowLevel()
-        RS->>VR: updateTransferFunctions()
-        VR->>VTK: Render()
-        VTK-->>User: Updated Display
-    end
-```
-
-#### ASCII Version
-
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                      Volume Rendering Sequence                               │
-├─────────────────────────────────────────────────────────────────────────────┤
-│                                                                               │
-│   User     ToolsPanel   RenderCtrl   RenderService  VolumeRenderer  VTK     │
-│    │           │            │             │              │            │      │
-│    │ Select    │            │             │              │            │      │
-│    │ Preset    │            │             │              │            │      │
-│    │──────────>│            │             │              │            │      │
-│    │           │ setPreset()│             │              │            │      │
-│    │           │───────────>│             │              │            │      │
-│    │           │            │  apply()    │              │            │      │
-│    │           │            │────────────>│              │            │      │
-│    │           │            │             │ setPreset()  │            │      │
-│    │           │            │             │─────────────>│            │      │
-│    │           │            │             │              │            │      │
-│    │           │            │             │  setColorTF()│            │      │
-│    │           │            │             │─────────────>│            │      │
-│    │           │            │             │              │ AddRGBPoint│      │
-│    │           │            │             │              │───────────>│      │
-│    │           │            │             │              │            │      │
-│    │           │            │             │setOpacityTF()│            │      │
-│    │           │            │             │─────────────>│            │      │
-│    │           │            │             │              │ AddPoint() │      │
-│    │           │            │             │              │───────────>│      │
-│    │           │            │             │              │            │      │
-│    │           │            │             │ setShading() │            │      │
-│    │           │            │             │─────────────>│            │      │
-│    │           │            │             │              │            │      │
-│    │           │            │             │  render()    │            │      │
-│    │           │            │             │─────────────>│            │      │
-│    │           │            │             │              │ Render()   │      │
-│    │           │            │             │              │───────────>│      │
-│    │           │            │             │              │            │      │
-│    │   Render  │            │             │              │            │      │
-│    │<──────────│            │             │              │            │      │
-│    │           │            │             │              │            │      │
-│                                                                               │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/sds-seq-004-volume-rendering-dark.svg">
+  <img src="assets/diagrams/sds-seq-004-volume-rendering.svg" alt="SDS-SEQ-004 Volume Rendering Sequence">
+</picture>
 
 ---
 
-## 7. Traceability Matrix
+### SDS-SEQ-005: 4D Flow DICOM Load and Assembly Sequence
+
+**Traces to**: SRS-FR-043, SRS-FR-044, SRS-FR-045
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/sds-seq-005-flow-load-assembly-dark.svg">
+  <img src="assets/diagrams/sds-seq-005-flow-load-assembly.svg" alt="SDS-SEQ-005 4D Flow DICOM Load and Assembly Sequence">
+</picture>
+
+---
+
+### SDS-SEQ-006: Flow Visualization Pipeline Sequence
+
+**Traces to**: SRS-FR-046, SRS-FR-048
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/sds-seq-006-flow-visualization-dark.svg">
+  <img src="assets/diagrams/sds-seq-006-flow-visualization.svg" alt="SDS-SEQ-006 Flow Visualization Pipeline Sequence">
+</picture>
+
+---
+
+### SDS-SEQ-007: Flow Quantification Sequence
+
+**Traces to**: SRS-FR-047, SRS-FR-048
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/sds-seq-007-flow-quantification-dark.svg">
+  <img src="assets/diagrams/sds-seq-007-flow-quantification.svg" alt="SDS-SEQ-007 Flow Quantification Sequence">
+</picture>
+
+---
+
+## 7. 추적성 매트릭스
 
 ### 7.1 PRD → SRS Traceability
 
@@ -2176,14 +1725,19 @@ sequenceDiagram
 | FR-002 (Volume Rendering) | SRS-FR-005, SRS-FR-006, SRS-FR-007 | P0 |
 | FR-003 (MPR) | SRS-FR-008, SRS-FR-009, SRS-FR-010, SRS-FR-011 | P0 |
 | FR-004 (Surface Rendering) | SRS-FR-012, SRS-FR-013, SRS-FR-014, SRS-FR-015 | P0 |
-| FR-005 (Preprocessing) | SRS-FR-016, SRS-FR-017, SRS-FR-018, SRS-FR-019, SRS-FR-020 | P1 |
-| FR-006 (Segmentation) | SRS-FR-021 ~ SRS-FR-035 | P1 |
-| FR-007 (Measurement) | SRS-FR-036 ~ SRS-FR-048 | P1 |
-| FR-008 (2D Viewing) | SRS-FR-042, SRS-FR-043, SRS-FR-044, SRS-FR-045 | P2 |
-| FR-010 (PACS) | SRS-FR-050, SRS-FR-051, SRS-FR-052, SRS-FR-053, SRS-FR-054 | P1 |
-| FR-011 (UI) | SRS-FR-055 ~ SRS-FR-060 | P1 |
-| FR-012 (ROI Management) | SRS-FR-049 | P1 |
-| FR-013 (Analysis Report) | SRS-FR-048 | P2 |
+| FR-005 (Preprocessing) | SRS-FR-016~019, SRS-FR-041 | P1 |
+| FR-006 (Segmentation) | SRS-FR-020~025, SRS-FR-042 | P1 |
+| FR-007 (Measurement) | SRS-FR-026~030 | P1 |
+| FR-008 (2D Viewing) | SRS-FR-033 | P2 |
+| FR-010 (PACS) | SRS-FR-034~038 | P1 |
+| FR-011 (UI) | SRS-FR-039, SRS-FR-040 | P1 |
+| FR-012 (ROI Management) | SRS-FR-031 | P1 |
+| FR-013 (Analysis Report) | SRS-FR-032 | P2 |
+| FR-014 (4D Flow MRI) | SRS-FR-043~048 | P1 |
+| FR-015 (Enhanced DICOM) | SRS-FR-049 | P0 |
+| FR-016 (Cardiac CT) | SRS-FR-050~052 | P1 |
+| FR-017 (Cine MRI) | SRS-FR-053 | P2 |
+| FR-018 (Data Export) | SRS-FR-054 | P1 |
 
 ---
 
@@ -2191,10 +1745,10 @@ sequenceDiagram
 
 | SRS Requirement | SDS Design Element(s) | Module |
 |-----------------|----------------------|--------|
-| SRS-FR-001 | SDS-MOD-002 (DicomLoader), SDS-CLS-002 | Image Service |
-| SRS-FR-002 | SDS-MOD-002 (DicomLoader), SDS-SEQ-001 | Image Service |
-| SRS-FR-003 | SDS-MOD-002 (CodecManager) | Image Service |
-| SRS-FR-004 | SDS-MOD-002 (HUConverter) | Image Service |
+| SRS-FR-001 | SDS-MOD-001 (DicomLoader) | Core Module |
+| SRS-FR-002 | SDS-MOD-001 (SeriesBuilder), SDS-SEQ-001 | Core Module |
+| SRS-FR-003 | SDS-MOD-001 (TransferSyntaxDecoder) | Image Service |
+| SRS-FR-004 | SDS-MOD-001 (HounsfieldConverter) | Image Service |
 | SRS-FR-005 | SDS-MOD-003 (VolumeRenderer), SDS-SEQ-004 | Render Service |
 | SRS-FR-006 | SDS-MOD-003 (TransferFunctionManager) | Render Service |
 | SRS-FR-007 | SDS-MOD-003 (VolumeRenderer) | Render Service |
@@ -2206,12 +1760,28 @@ sequenceDiagram
 | SRS-FR-013 | SDS-MOD-003 (SurfaceRenderer) | Render Service |
 | SRS-FR-014 | SDS-MOD-003 (SurfaceRenderer) | Render Service |
 | SRS-FR-015 | SDS-MOD-003 (SurfaceRenderer) | Render Service |
-| SRS-FR-016~020 | SDS-MOD-002 (Preprocessor) | Image Service |
-| SRS-FR-021~035 | SDS-MOD-002 (Segmentor), SDS-SEQ-002 | Image Service |
-| SRS-FR-036~048 | SDS-MOD-004, SDS-SEQ-003 | Measurement Service |
-| SRS-FR-049 | SDS-MOD-004 (ROIManager) | Measurement Service |
-| SRS-FR-050~054 | SDS-MOD-005 | Network Service |
-| SRS-FR-055~060 | SDS-MOD-006 | UI Module |
+| SRS-FR-016~019, SRS-FR-041 | SDS-MOD-002 (Preprocessor) | Image Service |
+| SRS-FR-020~025, SRS-FR-042 | SDS-MOD-002 (Segmentor), SDS-SEQ-002 | Image Service |
+| SRS-FR-026~030 | SDS-MOD-004, SDS-SEQ-003 | Measurement Service |
+| SRS-FR-031 | SDS-MOD-004 (ROIManager) | Measurement Service |
+| SRS-FR-032 | SDS-MOD-004 (ReportGenerator) | Measurement Service |
+| SRS-FR-033 | SDS-MOD-003 (OffscreenRenderContext, MPRRenderer) | Render Service |
+| SRS-FR-034~038 | SDS-MOD-005 | Network Service |
+| SRS-FR-039, SRS-FR-040 | SDS-MOD-006 | Web Client & Server API |
+| SRS-FR-043 | SDS-MOD-007 (FlowDicomParser), SDS-SEQ-005 | Flow Analysis |
+| SRS-FR-044 | SDS-MOD-007 (VelocityFieldAssembler), SDS-SEQ-005 | Flow Analysis |
+| SRS-FR-045 | SDS-MOD-007 (PhaseCorrector), SDS-SEQ-005 | Flow Analysis |
+| SRS-FR-046 | SDS-MOD-007 (FlowVisualizer), SDS-SEQ-006 | Flow Analysis |
+| SRS-FR-047 | SDS-MOD-007 (FlowQuantifier, VesselAnalyzer), SDS-SEQ-007 | Flow Analysis |
+| SRS-FR-048 | SDS-MOD-007 (TemporalNavigator), SDS-DATA-006, SDS-SEQ-006, SDS-SEQ-007 | Flow Analysis |
+| SRS-FR-049 | SDS-MOD-008 (EnhancedDicomParser, FrameExtractor, FunctionalGroupParser, DimensionIndexSorter, SeriesClassifier) | Enhanced DICOM |
+| SRS-FR-050 | SDS-MOD-009 (CardiacPhaseDetector) | Cardiac CT |
+| SRS-FR-051 | SDS-MOD-009 (CoronaryCenterlineExtractor, CurvedPlanarReformatter) | Cardiac CT |
+| SRS-FR-052 | SDS-MOD-009 (CalciumScorer) | Cardiac CT |
+| SRS-FR-053 | SDS-MOD-009 (CineOrganizer) + SDS-MOD-007 (TemporalNavigator) | Cardiac CT / Cine MRI |
+| SRS-FR-054 | SDS-MOD-010 (ReportGenerator, DataExporter, MeasurementSerializer, MeshExporter, DicomSRWriter, EnsightExporter, MatlabExporter, VideoExporter) | Export Service |
+| SRS-FR-055 | SDS-MOD-002 (CenterlineTracer, LevelTracingTool, HollowTool, MaskSmoother, SliceInterpolator, MaskBooleanOperations, SegmentationCommand, SnapshotCommand) | Image Service |
+| SRS-FR-056 | SDS-MOD-001 (ProjectManager), SDS-MOD-006 | Core & Web Client |
 
 ---
 
@@ -2229,7 +1799,7 @@ sequenceDiagram
 | FR-002.3 | SRS-FR-006 | SDS-MOD-003, SDS-DATA-005 | Render (TransferFunctionManager) | ✅ Implemented |
 | FR-002.4 | SRS-FR-006 | SDS-MOD-003, SDS-DATA-005 | Render (TransferFunctionManager) | ✅ Implemented |
 | FR-002.5 | SRS-FR-006 | SDS-MOD-003 | Render (TransferFunctionManager) | ✅ Implemented |
-| FR-002.6 | SRS-FR-007 | SDS-MOD-003 | Render (DRViewer) | ✅ Implemented |
+| FR-002.6 | SRS-FR-007 | SDS-MOD-003 | Render (VolumeRenderer ClippingBox) | ✅ Implemented |
 | FR-003.1 | SRS-FR-008 | SDS-MOD-003 | Render (MPRRenderer) | ✅ Implemented |
 | FR-003.2 | SRS-FR-008 | SDS-MOD-003 | Render (MPRRenderer) | ✅ Implemented |
 | FR-003.3 | SRS-FR-008 | SDS-MOD-003 | Render (MPRRenderer) | ✅ Implemented |
@@ -2243,264 +1813,164 @@ sequenceDiagram
 | FR-004.5 | SRS-FR-015 | SDS-MOD-003 | Render (SurfaceRenderer) | ✅ Implemented |
 | FR-005.1 | SRS-FR-016 | SDS-MOD-002 | Preprocessing (GaussianSmoother) | ✅ Implemented |
 | FR-005.2 | SRS-FR-017 | SDS-MOD-002 | Preprocessing (AnisotropicDiffusionFilter) | ✅ Implemented |
-| FR-005.3 | SRS-FR-018 | SDS-MOD-002 | Preprocessing (N4BiasCorrector) | ✅ Implemented |
-| FR-005.4 | SRS-FR-019 | SDS-MOD-002 | Preprocessing (IsotropicResampler) | ✅ Implemented |
-| FR-005.5 | SRS-FR-020 | SDS-MOD-002 | Preprocessing (HistogramEqualizer) | ✅ Implemented |
-| FR-006.1~6 | SRS-FR-021~026 | SDS-MOD-002, SDS-SEQ-002 | Segmentation (Threshold, RegionGrowing, LevelSet, Watershed) | ✅ Implemented |
-| FR-006.7~12 | SRS-FR-027~032 | SDS-MOD-002 | Segmentation (ManualSegmentationController) | ✅ Implemented |
-| FR-006.13~18 | SRS-FR-033~035 | SDS-MOD-002, SDS-DATA-003 | Segmentation (MorphologicalProcessor, LabelManager) | ✅ Implemented |
-| FR-006.19~25 | SRS-FR-034~035 | SDS-MOD-002 | Segmentation (LabelMapOverlay, SliceInterpolator) | ✅ Implemented |
-| FR-007.1~5 | SRS-FR-036~038 | SDS-MOD-004, SDS-SEQ-003 | Measurement (LinearMeasurementTool) | ✅ Implemented |
-| FR-007.6~10 | SRS-FR-039~041 | SDS-MOD-004, SDS-DATA-004 | Measurement (AreaMeasurementTool) | ✅ Implemented |
-| FR-007.11~14 | SRS-FR-042~045 | SDS-MOD-004 | Measurement (VolumeCalculator) | ✅ Implemented |
+| FR-005.3 | SRS-FR-041 | SDS-MOD-002 | Preprocessing (HistogramEqualizer) | ✅ Implemented |
+| FR-005.4 | SRS-FR-018 | SDS-MOD-002 | Preprocessing (N4BiasCorrector) | ✅ Implemented |
+| FR-005.5 | SRS-FR-019 | SDS-MOD-002 | Preprocessing (IsotropicResampler) | ✅ Implemented |
+| FR-006.1~6 | SRS-FR-020~022, SRS-FR-042 | SDS-MOD-002, SDS-SEQ-002 | Segmentation (Threshold, RegionGrowing, LevelSet, Watershed) | ✅ Implemented |
+| FR-006.7~12 | SRS-FR-023 | SDS-MOD-002 | Segmentation (ManualSegmentationController) | ✅ Implemented |
+| FR-006.13~18 | SRS-FR-024 | SDS-MOD-002, SDS-DATA-003 | Segmentation (LabelManager) | ✅ Implemented |
+| FR-006.19~25 | SRS-FR-025 | SDS-MOD-002 | Segmentation (MorphologicalProcessor) | ✅ Implemented |
+| FR-007.1~5 | SRS-FR-026 | SDS-MOD-004, SDS-SEQ-003 | Measurement (LinearMeasurementTool) | ✅ Implemented |
+| FR-007.6~10 | SRS-FR-027 | SDS-MOD-004, SDS-DATA-004 | Measurement (AreaMeasurementTool) | ✅ Implemented |
+| FR-007.11~14 | SRS-FR-029 | SDS-MOD-004 | Measurement (VolumeCalculator) | ✅ Implemented |
 | FR-007.15~20 | SRS-FR-028 | SDS-MOD-004 | Measurement (ROIStatistics) | ✅ Implemented |
-| FR-007.21~25 | SRS-FR-048 | SDS-MOD-004 | Measurement (ShapeAnalyzer) | ✅ Implemented |
-| FR-010.1~5 | SRS-FR-050~054 | SDS-MOD-005 | PACS (DicomFindSCU, DicomMoveSCU, DicomStoreSCP, DicomEchoSCU, PacsConfigManager) | ✅ Implemented |
-| FR-011.1~6 | SRS-FR-055~060 | SDS-MOD-006 | UI (MainWindow, ViewportWidget, Panels, Dialogs) | 🟡 Partially Implemented |
-| FR-012.1~8 | SRS-FR-049 | SDS-MOD-004 | Measurement (AreaMeasurementTool) | ✅ Implemented |
-| FR-013.1~6 | SRS-FR-048 | SDS-MOD-004 | Measurement (ROIStatistics, ShapeAnalyzer) | ✅ Implemented |
+| FR-007.21~25 | SRS-FR-030 | SDS-MOD-004 | Measurement (ShapeAnalyzer) | ✅ Implemented |
+| FR-010.1~5 | SRS-FR-034~038 | SDS-MOD-005 | PACS (DicomFindSCU, DicomMoveSCU, DicomStoreSCP, DicomEchoSCU, PacsConfigManager) | ✅ Implemented |
+| FR-011.1~6 | SRS-FR-039, SRS-FR-040 | SDS-MOD-006 | Web Client (`client/`) & Server API (`server/`) | ✅ Implemented |
+| FR-012.1~8 | SRS-FR-031 | SDS-MOD-004 | Measurement (ROIManager) | ✅ Implemented |
+| FR-013.1~6 | SRS-FR-032 | SDS-MOD-004 | Measurement (ReportGenerator) | ✅ Implemented |
+| FR-014.1~2 | SRS-FR-043 | SDS-MOD-007, SDS-SEQ-005 | Flow (FlowDicomParser) | ✅ Implemented |
+| FR-014.3 | SRS-FR-044 | SDS-MOD-007, SDS-SEQ-005 | Flow (VelocityFieldAssembler) | ✅ Implemented |
+| FR-014.4 | SRS-FR-045 | SDS-MOD-007, SDS-SEQ-005 | Flow (PhaseCorrector) | ✅ Implemented |
+| FR-014.5~8 | SRS-FR-046 | SDS-MOD-007, SDS-SEQ-006 | Flow (FlowVisualizer) | ✅ Implemented |
+| FR-014.9~11 | SRS-FR-048 | SDS-MOD-007, SDS-DATA-006 | Flow (TemporalNavigator) | ✅ Implemented |
+| FR-014.12~18 | SRS-FR-047 | SDS-MOD-007, SDS-SEQ-007 | Flow (FlowQuantifier) | ✅ Implemented |
+| FR-014.19~21 | SRS-FR-047 | SDS-MOD-007, SDS-SEQ-007 | Flow (VesselAnalyzer, Export) | ✅ Implemented |
+| FR-015.1~6 | SRS-FR-049 | SDS-MOD-008 | Enhanced DICOM (EnhancedDicomParser, FrameExtractor, FunctionalGroupParser, DimensionIndexSorter, SeriesClassifier) | ✅ Implemented |
+| FR-016.1~4 | SRS-FR-050 | SDS-MOD-009 | Cardiac CT (CardiacPhaseDetector) | ✅ Implemented |
+| FR-016.5~8 | SRS-FR-051 | SDS-MOD-009 | Cardiac CT (CoronaryCenterlineExtractor, CurvedPlanarReformatter) | ✅ Implemented |
+| FR-016.9~12 | SRS-FR-052 | SDS-MOD-009 | Cardiac CT (CalciumScorer) | ✅ Implemented |
+| FR-016.13~14 | SRS-FR-050 | SDS-MOD-009 | Cardiac CT (CardiacPhaseDetector - EF) | ✅ Implemented |
+| FR-017.1~4 | SRS-FR-053 | SDS-MOD-009, SDS-MOD-007 | Cine MRI (CineOrganizer + TemporalNavigator) | ✅ Implemented |
+| FR-018.1~2 | SRS-FR-054 | SDS-MOD-010 | Export (DataExporter, MeshExporter) | ✅ Implemented |
+| FR-018.3 | SRS-FR-054 | SDS-MOD-010 | Export (MeasurementSerializer, DicomSRWriter) | ✅ Implemented |
+| FR-018.4~5 | SRS-FR-054 | SDS-MOD-010 | Export (EnsightExporter, MatlabExporter) | ✅ Implemented |
+| FR-018.6 | SRS-FR-054 | SDS-MOD-010 | Export (VideoExporter) | ✅ Implemented |
+| FR-018.7 | SRS-FR-054 | SDS-MOD-010 | Export (ReportGenerator) | ✅ Implemented |
 
 ---
 
-## 8. File Structure
+## 8. 파일 구조
 
-### 8.1 Project Directory Layout
+### 8.1 프로젝트 디렉토리 구조
 
 ```
 dicom_viewer/
-├── CMakeLists.txt
-├── vcpkg.json
+├── CMakeLists.txt                      # Project v0.3.0, C++23, 14 static libraries
+├── vcpkg.json                          # C++ dependencies (spdlog, fmt, nlohmann-json, jwt-cpp, curl, hiredis, libpq)
+├── Doxyfile                            # API documentation config
 ├── docs/
-│   ├── PRD.md
-│   ├── SRS.md
-│   ├── SDS.md                          # This document
-│   └── reference/
-│       ├── README.md
-│       ├── 01-itk-overview.md
-│       ├── 02-vtk-overview.md
-│       ├── 03-itk-vtk-integration.md
-│       ├── 04-dicom-pipeline.md
-│       └── 05-pacs-integration.md
-│
+│   ├── PRD.md / PRD.kr.md
+│   ├── SRS.md / SRS.kr.md
+│   ├── SDS.md / SDS.kr.md
+│   ├── ARCHITECTURE.md / ARCHITECTURE.kr.md
+│   ├── BENCHMARKS.md / BENCHMARKS.kr.md
+│   ├── assets/diagrams/                # Declarative Light/Dark SVG pairs (18 pairs)
+│   ├── archive/                        # Archived historical references
+│   ├── checklists/                     # IEC 62304 / ISO 13485 / MFDS checklists
+│   ├── performance/                    # BASELINE.md / BASELINE.kr.md
+│   └── reference/                      # ITK, VTK, DICOM, PACS, Remote Visualization guides
 ├── include/
-│   └── dicom_viewer/
-│       ├── core/
-│       │   ├── dicom_loader.hpp        # SDS-MOD-001
-│       │   ├── series_builder.hpp
-│       │   ├── transfer_syntax_decoder.hpp
-│       │   ├── image_converter.hpp
-│       │   ├── hounsfield_converter.hpp
-│       │   ├── logging.hpp
-│       │   └── platform/
-│       │       └── macos_math_fix.hpp
-│       │
-│       ├── services/
-│       │   ├── preprocessing/          # SDS-MOD-002 (전처리)
-│       │   │   ├── gaussian_smoother.hpp
-│       │   │   ├── anisotropic_diffusion_filter.hpp
-│       │   │   ├── n4_bias_corrector.hpp
-│       │   │   ├── isotropic_resampler.hpp
-│       │   │   └── histogram_equalizer.hpp
-│       │   ├── segmentation/           # SDS-MOD-002 (분할)
-│       │   │   ├── threshold_segmenter.hpp
-│       │   │   ├── region_growing_segmenter.hpp
-│       │   │   ├── level_set_segmenter.hpp
-│       │   │   ├── watershed_segmenter.hpp
-│       │   │   ├── manual_segmentation_controller.hpp
-│       │   │   ├── morphological_processor.hpp
-│       │   │   ├── label_manager.hpp
-│       │   │   ├── label_map_overlay.hpp
-│       │   │   ├── slice_interpolator.hpp
-│       │   │   └── mpr_segmentation_renderer.hpp
-│       │   ├── render/                 # SDS-MOD-003
-│       │   │   ├── volume_renderer.hpp
-│       │   │   └── surface_renderer.hpp
-│       │   ├── measurement/            # SDS-MOD-004
-│       │   │   ├── linear_measurement_tool.hpp
-│       │   │   ├── area_measurement_tool.hpp
-│       │   │   ├── roi_statistics.hpp
-│       │   │   ├── volume_calculator.hpp
-│       │   │   └── shape_analyzer.hpp
-│       │   ├── coordinate/
-│       │   │   └── mpr_coordinate_transformer.hpp
-│       │   ├── pacs/                   # SDS-MOD-005
-│       │   │   ├── dicom_echo_scu.hpp
-│       │   │   ├── dicom_find_scu.hpp
-│       │   │   ├── dicom_move_scu.hpp
-│       │   │   ├── dicom_store_scp.hpp
-│       │   │   └── pacs_config_manager.hpp
-│       │   ├── export/
-│       │   │   ├── report_generator.hpp
-│       │   │   ├── data_exporter.hpp
-│       │   │   ├── measurement_serializer.hpp
-│       │   │   ├── mesh_exporter.hpp
-│       │   │   └── dicom_sr_writer.hpp
-│       │   ├── mpr_renderer.hpp
-│       │   ├── oblique_reslice_renderer.hpp
-│       │   └── transfer_function_manager.hpp
-│       │
-│       └── ui/
-│           ├── main_window.hpp         # SDS-MOD-006
-│           ├── widgets/
-│           │   ├── viewport_widget.hpp
-│           │   ├── mpr_widget.hpp
-│           │   ├── mpr_view_widget.hpp
-│           │   └── dr_viewer.hpp
-│           ├── panels/
-│           │   ├── patient_browser.hpp
-│           │   ├── tools_panel.hpp
-│           │   ├── statistics_panel.hpp
-│           │   └── segmentation_panel.hpp
-│           └── dialogs/
-│               ├── settings_dialog.hpp
-│               └── pacs_config_dialog.hpp
-│
+│   ├── core/                           # 11 core headers (dicom_loader, series_builder, image_converter,
+│   │   ├── detail/parallel_for.hpp     #   hounsfield_converter, transfer_syntax_decoder, project_manager,
+│   │   └── platform/macos_math_fix.hpp #   data_serializer, zip_archive, app_log_level)
+│   └── services/                       # 15 flat service headers (audit_service, dicom_*, dicomweb_service,
+│       │                               #   hemodynamic_surface_manager, mpr_renderer, pacs_config*, query_cache_manager,
+│       │                               #   storage_commitment_service, surface_renderer, transfer_function_manager, volume_renderer)
+│       ├── auth/                       # 5 auth headers (auth_provider*, ldap_*, oidc_*, rbac_middleware)
+│       ├── cardiac/                    # 6 cardiac headers (calcium_scorer, cardiac_phase_detector, cine_organizer, coronary_centerline_extractor, curved_planar_reformatter)
+│       ├── config/                     # deployment_config.hpp
+│       ├── coordinate/                 # coordinate_types.hpp, mpr_coordinate_transformer.hpp
+│       ├── enhanced_dicom/             # 5 enhanced DICOM headers
+│       ├── export/                     # 9 export headers
+│       ├── flow/                       # flow_dicom_parser, velocity_field_assembler, temporal_navigator (with PhaseCache), vendor_parsers/
+│       ├── measurement/                # 6 measurement headers
+│       ├── preprocessing/              # 5 preprocessing headers
+│       ├── render/                     # 14 offscreen/streaming/overlay headers (RenderSessionManager, WebSocketFrameStreamer, FrameEncoder, ...)
+│       ├── segmentation/               # 20 segmentation headers (brush_stroke_command, threshold/region/level_set/watershed, ...)
+│       └── store/                      # session_store, redis_session_store, postgres_audit_sink
 ├── src/
-│   ├── app/
-│   │   └── main.cpp
-│   │
-│   ├── core/
-│   │   ├── dicom/
-│   │   │   ├── dicom_loader.cpp
-│   │   │   ├── series_builder.cpp
-│   │   │   └── transfer_syntax_decoder.cpp
-│   │   ├── image/
-│   │   │   ├── image_converter.cpp
-│   │   │   └── hounsfield_converter.cpp
-│   │   ├── data/
-│   │   │   └── patient_data.cpp
-│   │   └── logging/
-│   │       └── logging.cpp
-│   │
-│   ├── services/
-│   │   ├── preprocessing/
-│   │   │   ├── gaussian_smoother.cpp
-│   │   │   ├── anisotropic_diffusion_filter.cpp
-│   │   │   ├── n4_bias_corrector.cpp
-│   │   │   ├── isotropic_resampler.cpp
-│   │   │   └── histogram_equalizer.cpp
-│   │   ├── segmentation/
-│   │   │   ├── threshold_segmenter.cpp
-│   │   │   ├── region_growing_segmenter.cpp
-│   │   │   ├── level_set_segmenter.cpp
-│   │   │   ├── watershed_segmenter.cpp
-│   │   │   ├── manual_segmentation_controller.cpp
-│   │   │   ├── morphological_processor.cpp
-│   │   │   ├── label_manager.cpp
-│   │   │   ├── label_map_overlay.cpp
-│   │   │   ├── slice_interpolator.cpp
-│   │   │   └── mpr_segmentation_renderer.cpp
-│   │   ├── render/
-│   │   │   ├── volume_renderer.cpp
-│   │   │   ├── surface_renderer.cpp
-│   │   │   ├── mpr_renderer.cpp
-│   │   │   ├── oblique_reslice_renderer.cpp
-│   │   │   └── transfer_function.cpp
-│   │   ├── measurement/
-│   │   │   ├── linear_measurement_tool.cpp
-│   │   │   ├── area_measurement_tool.cpp
-│   │   │   ├── roi_statistics.cpp
-│   │   │   ├── volume_calculator.cpp
-│   │   │   └── shape_analyzer.cpp
-│   │   ├── coordinate/
-│   │   │   └── mpr_coordinate_transformer.cpp
-│   │   ├── pacs/
-│   │   │   ├── dicom_echo_scu.cpp
-│   │   │   ├── dicom_find_scu.cpp
-│   │   │   ├── dicom_move_scu.cpp
-│   │   │   ├── dicom_store_scp.cpp
-│   │   │   └── pacs_config_manager.cpp
-│   │   └── export/
-│   │       ├── report_generator.cpp
-│   │       ├── data_exporter.cpp
-│   │       ├── measurement_serializer.cpp
-│   │       ├── mesh_exporter.cpp
-│   │       └── dicom_sr_writer.cpp
-│   │
-│   ├── controller/
-│   │   ├── viewer_controller.cpp    # stub
-│   │   ├── loading_controller.cpp   # stub
-│   │   ├── rendering_controller.cpp # stub
-│   │   └── tool_controller.cpp      # stub
-│   │
-│   ├── ui/
-│   │   ├── main_window.cpp
-│   │   ├── viewport_widget.cpp
-│   │   ├── patient_browser.cpp
-│   │   ├── tools_panel.cpp
-│   │   ├── segmentation_panel.cpp
-│   │   └── measurement_panel.cpp
-│   │
-│   └── main.cpp
-│
-├── resources/
-│   ├── icons/
-│   ├── presets/
-│   │   ├── ct_presets.json
-│   │   └── mri_presets.json
-│   └── styles/
-│       └── dark_theme.qss
-│
+│   ├── core/                           # 8 implementation files
+│   └── services/                       # Modular static library implementations:
+│                                       #   auth (4), cardiac (5), config (1), coordinate (1), enhanced_dicom (5),
+│                                       #   export (8), flow (10), measurement (5), pacs (9, incl. audit_service.cpp),
+│                                       #   preprocessing (5), render (19), segmentation (19), store (3)
+├── server/                             # Headless C++23 Crow REST/WebSocket executable (`dicom_viewer`)
+│   ├── CMakeLists.txt
+│   ├── Dockerfile
+│   ├── nginx/nginx.conf
+│   └── src/
+│       ├── main.cpp
+│       └── api/                        # api_server + 11 *_routes.{hpp,cpp} + jwt_middleware + route_helpers
+├── client/                             # React 18.3.1 + TypeScript 5.5.3 + Vite 8.4.2 web client
+│   └── src/
+│       ├── App.tsx, main.tsx
+│       ├── api/                        # httpClient.ts, wsManager.ts, endpoints.ts
+│       ├── components/                 # auth (3), dialogs (2), layout (4), panels (7), viewport (3)
+│       ├── stores/                     # 9 Zustand stores
+│       └── types/                      # api.ts, models.ts, websocket.ts
+├── fuzz/                               # 3 libFuzzer targets (enhanced_dicom, nrrd, zip_archive)
 └── tests/
-    ├── unit/
-    │   ├── test_dicom_loader.cpp
-    │   ├── test_segmentor.cpp
-    │   ├── test_measurement.cpp
-    │   └── test_transfer_function.cpp
-    │
-    └── integration/
-        ├── test_loading_pipeline.cpp
-        ├── test_rendering_pipeline.cpp
-        └── test_pacs_integration.cpp
+    ├── unit/                           # 106 unit test source files
+    ├── integration/                    # 7 integration test source files
+    └── test_utils/                     # Phantoms and benchmark fixtures
 ```
 
 ---
 
-## 9. Appendix
+## 9. 부록
 
-### A. Technology References
+### A. 기술 참조
 
 | Technology | Documentation | Usage in Project |
 |------------|--------------|------------------|
-| ITK 5.x | [ITK Guide](https://itk.org/ITKSoftwareGuide/html/) | Image Processing |
-| VTK 9.x | [VTK Docs](https://vtk.org/documentation/) | Visualization |
-| Qt6 | [Qt Docs](https://doc.qt.io/qt-6/) | GUI Framework |
-| pacs_system | See [REF-005](reference/05-pacs-integration.md) | DICOM Processing |
+| C++23 & CMake | [CMake Docs](https://cmake.org/) | Core libraries and headless `dicom_viewer` server |
+| Crow + Asio | Crow `v1.3.5`, `asio-1-30-2` | HTTP REST `/api/v1/*` and WebSocket v2 streaming |
+| React + TypeScript | React `18.3.1`, TypeScript `5.5.3`, Vite `8.4.2` | Browser web client (`client/`) |
+| ITK 5.4+ | [ITK Guide](https://itk.org/ITKSoftwareGuide/html/) | Image Processing & Segmentation |
+| VTK 9.3+ | [VTK Docs](https://vtk.org/documentation/) | Offscreen Visualization & `vtkFlyingEdges3D` |
+| pacs_system | See [REF-005](reference/05-pacs-integration.kr.md) | DICOM Network & Dataset Processing |
+| OpenSSL 3.x | `3.4.1` vcpkg override | TLS, Cryptography & JWT/JWKS |
 
-### B. Design Patterns Used
+### B. 적용된 디자인 패턴
 
 | Pattern | Usage |
 |---------|-------|
-| **MVC** | UI-Controller-Service 분리 |
-| **Factory** | CodecFactory, FilterFactory |
-| **Strategy** | Segmentation Algorithms |
-| **Observer** | Qt Signals/Slots |
-| **Adapter** | ImageBridge (ITK↔VTK) |
-| **Facade** | Service Layer APIs |
+| **Server-Client Decoupling** | Headless Crow C++23 Server (`server/`) + React 18 Web Client (`client/`) |
+| **Pimpl** | ABI isolation of VTK/ITK/GDCM across service headers |
+| **Factory** | `AuthProviderFactory` |
+| **Strategy** | Vendor Flow Parsers (`IVendorFlowParser`), Multi-format Exporters |
+| **Command** | `SegmentationCommand`, `BrushStrokeCommand`, `SnapshotCommand` |
+| **Adapter** | `ImageConverter` (ITK ↔ VTK) |
 
-### C. Coding Standards
+### C. 코딩 표준
 
-- C++20 Standard
-- Google C++ Style Guide 기반
-- 네이밍 규칙:
-  - 클래스: PascalCase
-  - 함수/메서드: camelCase
-  - 변수: camelCase
-  - 상수: UPPER_SNAKE_CASE
-  - 멤버 변수: m_camelCase
+- **C++23 Standard** (`std::expected` for explicit error handling)
+- **TypeScript / React ESLint** rules for browser client (`client/`)
+- **Google C++ / kcenon Conventions**:
+  - Classes: PascalCase
+  - Functions/Methods: camelCase
+  - Variables: camelCase
+  - Constants: UPPER_SNAKE_CASE
+  - Member Variables: `impl_` / `camelCase_`
 
 ---
 
-## Version History
+## 버전 히스토리
 
 | Version | Date | Author | Changes |
 |---------|------|--------|---------|
 | 0.1.0 | 2025-12-31 | Development Team | Initial SDS based on SRS 0.1.0 |
 | 0.2.0 | 2025-12-31 | Development Team | Added segmentation and measurement module design |
 | 0.3.0 | 2026-02-11 | Development Team | Replaced DCMTK with pacs_system for DICOM network operations; version sync with build system |
+| 0.4.0 | 2026-02-11 | Development Team | Fixed SRS-FR traceability references; aligned with SRS v0.4.0 |
+| 0.5.0 | 2026-02-11 | Development Team | Added SDS-MOD-007 Flow Analysis Module (7 components), SDS-DATA-006 flow data structures, SDS-SEQ-005~007 flow sequence diagrams; updated traceability matrices for SRS-FR-043~048 |
+| 0.6.0 | 2026-02-12 | Development Team | Added SDS-MOD-008 (Enhanced DICOM Module), SDS-MOD-009 (Cardiac CT Analysis Module); updated traceability matrices for SRS-FR-049~053 |
+| 0.7.0 | 2026-02-20 | Development Team | Updated implementation statuses for MOD-007/008/009; added SDS-MOD-010 Export Service Module; updated traceability matrices |
+| 0.3.0 | 2026-12-21 | Development Team | `CMakeLists.txt`(`0.3.0`) 기준으로 버전 통일 및 EN/KR 완전 동기화; 13개 아키텍처/모듈/시퀀스 다이어그램을 선언적 Light/Dark SVG로 마이그레이션; 헤드리스 Crow C++23 + React 18 웹 클라이언트 + `vtkFlyingEdges3D` 명세 현행화 |
 
-> **Note**: v0.x.x는 Pre-release 버전입니다. 정식 릴리스는 v1.0.0부터 시작됩니다.
+> **참고**: v0.x.x 버전은 사전 릴리스(Pre-release)이며, 정식 릴리스는 v1.0.0부터 시작됩니다.
 
 ---
 
-*This document is subject to change based on detailed design reviews and implementation discoveries.*
+*본 문서는 상세 설계 검토 및 구현 과정의 발견 사항에 따라 변경될 수 있습니다.*

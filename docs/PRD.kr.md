@@ -1,11 +1,21 @@
+---
+doc_id: "DCV-FEAT-002"
+doc_title: "DICOM Viewer - 제품 요구사항 명세서 (PRD)"
+doc_version: "0.3.0"
+doc_date: "2026-12-21"
+doc_status: "Accepted"
+project: "dicom_viewer"
+category: "FEAT"
+---
+
 # DICOM Viewer - Product Requirements Document (PRD)
 
-> **아키텍처 변경 안내 (PR #542):** `dicom_viewer`는 초기 기획된 Qt6 데스크톱 UI에서 **헤드리스 C++ 렌더링 서버**(`server/`, Crow REST + WebSocket)와 **React 18 / TypeScript / Vite 웹 클라이언트**(`client/`) 구조로 전환되었습니다. Qt6는 더 이상 빌드 의존성이 아니며, 아래 문서의 Qt6 서술은 설계 이력 추적용으로 보존됩니다. 현행 구조는 [README.kr.md](../README.kr.md) 및 [docs/ARCHITECTURE.kr.md](ARCHITECTURE.kr.md)를 참조하세요.
+> **Language:** [English](PRD.md) | **한국어**
 
 > **Version**: 0.3.0
 > **Created**: 2025-12-31
-> **Last Updated**: 2026-02-11
-> **Status**: Draft (Pre-release)
+> **Last Updated**: 2026-12-21
+> **Status**: Accepted
 > **Author**: Development Team
 
 ---
@@ -23,6 +33,10 @@
 | **CT/MRI 3D 시각화** | 볼륨 렌더링, 표면 렌더링, MPR 뷰 제공 | P0 (Critical) |
 | **영역 세그먼테이션** | 자동/반자동/수동 분할 도구, 다중 레이블 지원, 형태학적 후처리 | P1 (High) |
 | **영역 측정 및 분석** | ROI 기반 면적/볼륨 측정, HU 통계, 정량 분석, 리포트 생성 | P1 (High) |
+| **4D Flow MRI 분석** | 속도 인코딩 혈류 시각화 및 정량 분석 | P1 (High) |
+| **Enhanced DICOM IOD** | 최신 스캐너 호환성을 위한 Multi-frame Enhanced CT/MR IOD 파싱 | P0 (Critical) |
+| **심장 CT 분석** | ECG 게이트 재구성, 관상동맥 CTA, 칼슘 스코어링 | P1 (High) |
+| **Cine MRI** | 다중 위상 심장 Cine MRI 시간축 재생 및 분석 | P2 (Medium) |
 | **DR/CR 2D 뷰잉** | 기본 2D 영상 뷰잉 및 Window/Level 조정 | P2 (Medium) |
 | **PACS 연동** | C-FIND, C-MOVE, C-STORE를 통한 PACS 통합 | P1 (High) |
 
@@ -32,6 +46,9 @@
 - 볼륨 렌더링 프레임 레이트: **30 FPS 이상**
 - 메모리 사용량: 1GB 볼륨 데이터 기준 **2GB 이내**
 - 지원 압축 포맷: JPEG, JPEG 2000, JPEG-LS, RLE
+- 4D Flow MRI: 표준 데이터셋(<=2 GB) **15초 이내** 로딩, Cine 재생 **15 FPS 이상**
+- Enhanced DICOM 다중 프레임: 1,000프레임 Enhanced CT/MR 데이터셋 **5초 이내** 로딩
+- 심장 CT 다중 위상: 10위상 ECG 게이트 데이터셋 **5초 이내** 로딩
 
 ---
 
@@ -89,6 +106,13 @@
 | UC-08 | 영상의학과 전문의 | 종양 ROI 설정 후 HU 통계값 분석 (Mean, StdDev) | P1 |
 | UC-09 | 연구자 | 다중 장기 분할 (간, 비장, 신장) 후 비교 분석 | P1 |
 | UC-10 | 연구자 | 분할 결과 NRRD 저장 및 분석 리포트 생성 | P2 |
+| UC-11 | 영상의학과 전문의 | 4D Flow MRI에서 대동맥 혈류를 유선으로 시각화하고 단면 유량 측정 | P1 |
+| UC-12 | 연구자 | 4D Flow MRI 데이터에서 혈관 벽의 벽 전단 응력(WSS) 분포 분석 | P2 |
+| UC-13 | 영상의학과 전문의 | 협착도 평가를 위해 관상동맥 CTA 중심선 추출 및 CPR 검토 | P1 |
+| UC-14 | 영상의학과 전문의 | 비조영 심장 CT에서 Agatston 칼슘 점수 산출 | P1 |
+| UC-15 | 영상의학과 전문의 | 시간축 재생이 포함된 Cine MRI에서 심장 벽 운동 평가 | P2 |
+| UC-16 | 영상의학과 전문의 | 최신 Siemens/Philips 스캐너의 Enhanced DICOM 다중 프레임 데이터셋 로드 | P0 |
+| UC-17 | 연구자 | 세그멘테이션 STL 메시 내보내기, CSV 측정값 저장 및 PDF 분석 리포트 생성 | P1 |
 
 ---
 
@@ -195,7 +219,7 @@
 
 | 요구사항 | 설명 |
 |----------|------|
-| FR-004.1 | Marching Cubes 등표면 추출 |
+| FR-004.1 | `vtkFlyingEdges3D` 등표면 추출 |
 | FR-004.2 | 임계값 기반 조직별 표면 생성 |
 | FR-004.3 | 표면 스무딩 및 데시메이션 |
 | FR-004.4 | 다중 표면 동시 렌더링 (색상별 구분) |
@@ -503,44 +527,158 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│  ┌─────────────────────────────────────────────────────────────────┐   │
-│  │                        Menu Bar                                  │   │
-│  │  File  Edit  View  Tools  Image  Window  Help                   │   │
-│  └─────────────────────────────────────────────────────────────────┘   │
-│  ┌─────────────────────────────────────────────────────────────────┐   │
-│  │                        Tool Bar                                  │   │
-│  │  [Open] [Save] [PACS] │ [Scroll] [Zoom] [Pan] [W/L] [Measure]   │   │
-│  └─────────────────────────────────────────────────────────────────┘   │
-│  ┌───────────┬─────────────────────────────────────┬───────────────┐   │
-│  │           │                                     │               │   │
-│  │  Patient  │                                     │   Tools /     │   │
-│  │   List    │         Main Viewport               │   Properties  │   │
-│  │           │                                     │               │   │
-│  │  ───────  │    ┌─────────────────────────────┐  │   ─────────   │   │
-│  │  Studies  │    │                             │  │   Window/     │   │
-│  │  Series   │    │     2D / 3D View Area       │  │   Level       │   │
-│  │  Images   │    │                             │  │   ─────────   │   │
-│  │           │    │                             │  │   Transfer    │   │
-│  │           │    │                             │  │   Function    │   │
-│  │           │    └─────────────────────────────┘  │   ─────────   │   │
-│  │           │                                     │   Measure     │   │
-│  └───────────┴─────────────────────────────────────┴───────────────┘   │
-│  ┌─────────────────────────────────────────────────────────────────┐   │
-│  │                      Status Bar                                  │   │
-│  │  Patient: xxx  |  Series: xxx  |  Slice: 150/300  |  HU: 40     │   │
-│  └─────────────────────────────────────────────────────────────────┘   │
-│                                                                         │
+│  TopBar: [Study / PACS] [Layout: 1x1 | 2x2] [Tools] [Export] [Session] │
+├───────────┬─────────────────────────────────────┬───────────────────────┤
+│ SidePanel │       ViewportGrid (Browser)        │  컨텍스트 도구 패널    │
+│           │  ┌───────────────────────────────┐  │  ───────────────────  │
+│  Patient  │  │  RemoteViewport (<canvas>)    │  │  세그멘테이션         │
+│  Browser  │  │  Axial | Coronal | Sagittal   │  │  측정 / ROI           │
+│  ───────  │  │  또는 오프스크린 3D 스트림    │  │  4D Flow / 심장       │
+│  Studies  │  │  (WebSocket v2 바이너리)      │  │  Transfer Function    │
+│  Series   │  │  + MeasurementOverlay (SVG)   │  │  오버레이 / 리포트    │
+│           │  └───────────────────────────────┘  │                       │
+├───────────┴─────────────────────────────────────┴───────────────────────┤
+│  StatusBar: Study | Session ID | Frame FPS / Latency | Cursor Pos / HU │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
 | 요구사항 | 설명 |
 |----------|------|
-| FR-011.1 | Qt6 기반 네이티브 UI |
+| FR-011.1 | 헤드리스 Crow 서버와 연동되는 브라우저 기반 React 18 / TypeScript / Vite 웹 UI |
 | FR-011.2 | 다크 테마 기본 지원 |
-| FR-011.3 | 도킹 가능한 패널 구조 |
+| FR-011.3 | 반응형 접이식 패널 구조 (`SidePanel`, `ViewportGrid`) |
 | FR-011.4 | 키보드 단축키 지원 |
-| FR-011.5 | 다중 모니터 지원 |
-| FR-011.6 | 레이아웃 저장/복원 |
+| FR-011.5 | 크로스 플랫폼 브라우저 뷰포트 반응형 지원 |
+| FR-011.6 | Zustand 상태 영속화 및 서버 렌더 세션 복원 |
+
+### 3.7 4D Flow MRI Analysis (P1 - High)
+
+#### FR-014: 4D Flow MRI
+
+**FR-014.A: 4D Flow DICOM 파싱 및 데이터 조립**
+
+| 요구사항 | 설명 | 우선순위 |
+|----------|------|----------|
+| FR-014.1 | 벤더별 파싱(Siemens, Philips, GE)으로 4D Flow MRI DICOM 시리즈 로드 | P1 |
+| FR-014.2 | 심장 위상별 속도 인코딩 컴포넌트(Magnitude, Vx, Vy, Vz) 식별 및 정렬 | P1 |
+| FR-014.3 | VENC 스케일링을 적용한 3D 속도 벡터 필드 조립 | P1 |
+| FR-014.4 | 위상 보정 적용 (속도 앨리어싱 해제, 와전류 보정, Maxwell 항) | P1 |
+
+**FR-014.B: 혈류 시각화**
+
+| 요구사항 | 설명 | 우선순위 |
+|----------|------|----------|
+| FR-014.5 | 순간 혈류 궤적을 보여주는 유선(Streamline) 렌더링 | P1 |
+| FR-014.6 | 심장 위상 전반의 입자 이동을 보여주는 경로선(Pathline) 렌더링 | P1 |
+| FR-014.7 | 벡터 글리프 표시 (속도 방향 및 크기 화살표 마커) | P1 |
+| FR-014.8 | 속도 크기, 방향 또는 컴포넌트 기반 컬러 매핑 | P1 |
+
+**FR-014.C: 시간축 탐색**
+
+| 요구사항 | 설명 | 우선순위 |
+|----------|------|----------|
+| FR-014.9 | 재생 컨트롤(재생/일시정지/정지)이 포함된 심장 위상 슬라이더 | P1 |
+| FR-014.10 | 프레임 레이트 설정 가능 Cine 모드 (1-30 fps) | P1 |
+| FR-014.11 | ECG 게이트 타임라인 표시 | P2 |
+
+**FR-014.D: 혈류 정량 분석**
+
+| 요구사항 | 설명 | 우선순위 |
+|----------|------|----------|
+| FR-014.12 | 사용자 지정 단면에서의 유량 측정 (mL/s) | P1 |
+| FR-014.13 | 심장 주기 전반의 시간-속도 곡선 생성 | P1 |
+| FR-014.14 | 일회박출량(Stroke volume) 및 역류율(Regurgitant fraction) 계산 | P1 |
+| FR-014.15 | 압력 구배 추정 (간략 Bernoulli 방정식) | P2 |
+
+**FR-014.E: 고급 혈류역학 분석**
+
+| 요구사항 | 설명 | 우선순위 |
+|----------|------|----------|
+| FR-014.16 | 혈관 경계면 벽 전단 응력(WSS) 계산 | P2 |
+| FR-014.17 | 진동 전단 지수(OSI) 계산 | P2 |
+| FR-014.18 | 난류 운동 에너지(TKE) 추정 | P2 |
+| FR-014.19 | 와도(Vorticity) 및 나선도(Helicity) 분석 | P3 |
+
+**FR-014.F: 내보내기 및 리포팅**
+
+| 요구사항 | 설명 | 우선순위 |
+|----------|------|----------|
+| FR-014.20 | 혈류 정량 분석 결과 CSV 내보내기 | P2 |
+| FR-014.21 | 분석 리포트(PDF)에 혈류 측정 결과 포함 | P2 |
+
+### 3.8 Enhanced DICOM IOD Support (P0 - Critical)
+
+#### FR-015: Enhanced Multi-Frame DICOM
+
+| 요구사항 | 설명 | 우선순위 |
+|----------|------|----------|
+| FR-015.1 | Enhanced CT Image Storage (1.2.840.10008.5.1.4.1.1.2.1) 파싱 | P0 |
+| FR-015.2 | Enhanced MR Image Storage (1.2.840.10008.5.1.4.1.1.4.1) 파싱 | P0 |
+| FR-015.3 | SharedFunctionalGroupsSequence 및 PerFrameFunctionalGroupsSequence에서 프레임 추출 | P0 |
+| FR-015.4 | DimensionIndexSequence 기반 프레임 정렬 및 다차원 소팅 | P0 |
+| FR-015.5 | Classic (단일 프레임) DICOM IOD 하위 호환성 | P0 |
+| FR-015.6 | NumberOfFrames 기반 다중 프레임 픽셀 데이터 추출 지원 | P0 |
+
+### 3.9 Cardiac CT Analysis (P1 - High)
+
+#### FR-016: Cardiac CT
+
+**FR-016.A: ECG 게이트 재구성**
+
+| 요구사항 | 설명 | 우선순위 |
+|----------|------|----------|
+| FR-016.1 | Trigger Time (0018,1060) 및 Cardiac Phase 태그로 ECG 게이트 심장 CT 시리즈 감지 | P1 |
+| FR-016.2 | 다중 위상 심장 CT를 개별 위상 볼륨으로 분리 | P1 |
+| FR-016.3 | 최적 위상 자동 선택 (이완기 ~75%, 수축기 ~40%) | P1 |
+| FR-016.4 | 다중 위상 시간축 탐색 (4D Flow의 `TemporalNavigator` 패턴 재사용) | P1 |
+
+**FR-016.B: 관상동맥 CTA 분석**
+
+| 요구사항 | 설명 | 우선순위 |
+|----------|------|----------|
+| FR-016.5 | 조영 증강 심장 CT에서 관상동맥 중심선 추출 | P1 |
+| FR-016.6 | 추출된 중심선을 따라 곡면 평면 재구성(CPR) 생성 | P1 |
+| FR-016.7 | 혈관 내강 평가를 위한 직선화 CPR 뷰 | P2 |
+| FR-016.8 | 중심선 기반 혈관 직경 및 협착도 측정 | P2 |
+
+**FR-016.C: 칼슘 스코어링**
+
+| 요구사항 | 설명 | 우선순위 |
+|----------|------|----------|
+| FR-016.9 | 비조영 심장 CT에서 Agatston 점수 계산 | P1 |
+| FR-016.10 | 혈관별 칼슘 스코어링 (LAD, LCx, RCA, LM) | P2 |
+| FR-016.11 | 체적(Volume) 및 질량(Mass) 대체 점수 계산 | P2 |
+| FR-016.12 | 위험도 등급 분류 (0, 1-10, 11-100, 101-400, >400) | P1 |
+
+**FR-016.D: 심장 기능 평가**
+
+| 요구사항 | 설명 | 우선순위 |
+|----------|------|----------|
+| FR-016.13 | 좌심실 용적 계산 (이완기말 및 수축기말) | P2 |
+| FR-016.14 | 다중 위상 심장 CT 기반 박출률(EF) 계산 | P2 |
+
+### 3.10 Cine MRI Support (P2 - Medium)
+
+#### FR-017: Cine MRI
+
+| 요구사항 | 설명 | 우선순위 |
+|----------|------|----------|
+| FR-017.1 | Trigger Time 및 Temporal Position Index로 다중 위상 Cine MRI 시리즈 감지 및 분류 | P2 |
+| FR-017.2 | Cine 재생 컨트롤을 포함한 시간축 탐색 (`TemporalNavigator` 재사용) | P2 |
+| FR-017.3 | 단축(Short-axis) 스택 및 장축(2CH, 3CH, 4CH) 뷰 재구성 | P2 |
+| FR-017.4 | 심장 위상 동기화 표시 (다중 Cine 시리즈 동기화) | P3 |
+
+#### FR-018: 데이터 내보내기 및 상호운용성
+
+| 요구사항 | 설명 |
+|----------|------|
+| FR-018.1 | 메타데이터를 보존한 NRRD 및 DICOM 포맷 이미지 데이터 내보내기 |
+| FR-018.2 | STL (바이너리/ASCII), OBJ, PLY 포맷 3D 메시 내보내기 |
+| FR-018.3 | JSON/CSV 포맷 측정 데이터 직렬화 및 DICOM Structured Report 생성 |
+| FR-018.4 | 외부 CFD 해석 도구 연동을 위한 EnSight Gold 포맷 내보내기 |
+| FR-018.5 | 연구용 데이터 MATLAB `.mat` 포맷 내보내기 |
+| FR-018.6 | FPS/코덱/오버레이 설정 가능한 비디오 내보내기 (AVI/MP4/MOV) |
+| FR-018.7 | 커스터마이징 가능한 템플릿 기반 PDF/HTML 의료 리포트 생성 |
 
 ---
 
@@ -555,13 +693,22 @@
 | NFR-003 | MPR 슬라이스 전환 응답 | ≤ 100ms |
 | NFR-004 | 메모리 사용량 (1GB 볼륨) | ≤ 2GB |
 | NFR-005 | 시작 시간 (Cold Start) | ≤ 5초 |
+| NFR-016 | 4D Flow 로딩 (≤300 MB) | ≤ 5초 |
+| NFR-017 | 4D Flow 로딩 (300 MB–2 GB) | ≤ 15초 |
+| NFR-018 | 4D Flow 로딩 (2–8 GB) | ≤ 45초 (스트리밍) |
+| NFR-019 | 4D Flow 메모리 (슬라이딩 윈도우) | RAM에 최대 5개 위상 동시 유지 |
+| NFR-020 | 4D Flow 유선 렌더링 | ≤ 10K 시드 포인트 기준 ≥ 15 FPS |
+| NFR-021 | Enhanced DICOM 다중 프레임 파싱 (1,000프레임) | ≤ 5초 |
+| NFR-022 | 심장 CT 다중 위상 로딩 (10위상) | ≤ 5초 |
+| NFR-023 | 칼슘 스코어링 연산 | ≤ 2초 |
+| NFR-024 | 관상동맥 중심선 추출 | ≤ 10초 |
 
 ### 4.2 Compatibility
 
 | ID | 요구사항 | 상세 |
 |----|----------|------|
-| NFR-006 | 운영체제 | macOS 12+, Windows 10+, Ubuntu 20.04+ |
-| NFR-007 | 그래픽 카드 | OpenGL 4.1+ 지원 GPU |
+| NFR-006 | 운영체제 | 서버: macOS 14+, Ubuntu 20.04+, Windows 10+; 클라이언트: 최신 Chromium / Firefox / Safari |
+| NFR-007 | 그래픽 / 렌더링 | 오프스크린 GPU OpenGL 4.1+ / EGL (CPU OSMesa 폴백) |
 | NFR-008 | DICOM 표준 | DICOM PS3.x 준수 |
 | NFR-009 | Transfer Syntax | JPEG, JPEG2000, JPEG-LS, RLE |
 
@@ -591,57 +738,47 @@
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                         Technology Stack                                 │
 ├─────────────────────────────────────────────────────────────────────────┤
-│                                                                         │
 │   ┌─────────────────────────────────────────────────────────────────┐  │
-│   │                      Presentation Layer                          │  │
-│   │                                                                   │  │
-│   │    Qt6 Widgets + QVTKOpenGLNativeWidget                          │  │
-│   │                                                                   │  │
+│   │                  웹 클라이언트 레이어 (`client/`)                │  │
+│   │    React 18.3.1 + TypeScript 5.5.3 + Vite 8.4.2                 │  │
+│   │    • Zustand 스토어, TanStack Query, WebSocket v2 캔버스        │  │
+│   └─────────────────────────────────────────────────────────────────┘  │
+│                              │                                          │
+│   ┌─────────────────────────────────────────────────────────────────┐  │
+│   │                    서버 API 레이어 (`server/`)                   │  │
+│   │    Crow v1.3.5 + standalone Asio (asio-1-30-2)                  │  │
+│   │    • REST 엔드포인트 (/api/v1/*) + 바이너리 WebSocket v2        │  │
 │   └─────────────────────────────────────────────────────────────────┘  │
 │                              │                                          │
 │   ┌─────────────────────────────────────────────────────────────────┐  │
 │   │                     Visualization Layer                          │  │
-│   │                                                                   │  │
-│   │    VTK 9.x                                                        │  │
+│   │    VTK 9.3+ (오프스크린 EGL / OSMesa / Cocoa)                   │  │
 │   │    • vtkGPUVolumeRayCastMapper (볼륨 렌더링)                      │  │
-│   │    • vtkImageReslice (MPR)                                        │  │
-│   │    • vtkMarchingCubes (표면 추출)                                 │  │
-│   │    • vtkImageViewer2 (2D 뷰)                                      │  │
-│   │    • 상호작용 위젯                                                │  │
-│   │                                                                   │  │
+│   │    • vtkImageReslice (MPR 및 경사 리슬라이싱)                    │  │
+│   │    • vtkFlyingEdges3D (등표면 추출)                              │  │
 │   └─────────────────────────────────────────────────────────────────┘  │
 │                              │                                          │
 │   ┌─────────────────────────────────────────────────────────────────┐  │
 │   │                      Processing Layer                            │  │
-│   │                                                                   │  │
-│   │    ITK 5.x                                                        │  │
-│   │    • 영상 필터링 (Gaussian, Anisotropic Diffusion)               │  │
-│   │    • 영상 분할 (Region Growing, Level Sets)                      │  │
-│   │    • 영상 정합                                                    │  │
-│   │    • N4 Bias Field Correction                                    │  │
-│   │                                                                   │  │
+│   │    ITK 5.4+ & GDCM                                               │  │
+│   │    • 영상 필터링 (Gaussian, Anisotropic Diffusion, N4)          │  │
+│   │    • 영상 분할 (Region Growing, Level Sets, Watershed)          │  │
+│   │    • 영상 정합 및 Enhanced 다중 프레임 DICOM I/O                │  │
 │   └─────────────────────────────────────────────────────────────────┘  │
 │                              │                                          │
 │   ┌─────────────────────────────────────────────────────────────────┐  │
-│   │                        Data Layer                                │  │
-│   │                                                                   │  │
-│   │    pacs_system (kcenon ecosystem)                                │  │
-│   │    • DICOM 파일 파싱                                             │  │
-│   │    • 메타데이터 추출                                             │  │
-│   │    • Transfer Syntax 디코딩                                      │  │
-│   │    • DICOM 네트워크 서비스 (C-FIND, C-MOVE, C-STORE)            │  │
-│   │                                                                   │  │
+│   │                        Data & Security                           │  │
+│   │    pacs_system + OpenSSL 3.x (3.4.1) + jwt-cpp + nlohmann_json   │  │
+│   │    • C-ECHO, C-FIND, C-MOVE, C-STORE SCP, DICOMweb               │  │
+│   │    • Redis 세션 저장소, PostgreSQL HIPAA 감사 싱크 (선택)        │  │
 │   └─────────────────────────────────────────────────────────────────┘  │
-│                                                                         │
+│                              │                                          │
 │   ┌─────────────────────────────────────────────────────────────────┐  │
 │   │                     Foundation Layer                             │  │
-│   │                                                                   │  │
-│   │    C++20 / CMake 3.20+                                           │  │
+│   │    C++23 / CMake 3.20+                                           │  │
 │   │    kcenon ecosystem (common_system, container_system,            │  │
-│   │                       thread_system, network_system)             │  │
-│   │                                                                   │  │
+│   │      thread_system, logger_system, network_system)               │  │
 │   └─────────────────────────────────────────────────────────────────┘  │
-│                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -649,26 +786,29 @@
 
 | Component | Version | Purpose |
 |-----------|---------|---------|
-| **C++** | C++20 | 언어 표준 |
+| **C++** | C++23 | 언어 표준 (`std::expected`) |
 | **CMake** | 3.20+ | 빌드 시스템 |
-| **Qt** | 6.5+ | GUI 프레임워크 |
-| **VTK** | 9.3+ | 시각화 |
-| **ITK** | 5.4+ | 영상 처리 |
-| **pacs_system** | Latest | DICOM 처리 |
+| **Server API** | Crow `v1.3.5` + Asio `asio-1-30-2` | 헤드리스 HTTP REST + WebSocket v2 |
+| **Web Client** | React `18.3.1` / TS `5.5.3` / Vite `8.4.2` | 브라우저 애플리케이션 (`client/`) |
+| **VTK** | 9.3+ | 오프스크린 시각화 및 `vtkFlyingEdges3D` |
+| **ITK** | 5.4+ | 의료 영상 처리 및 DICOM I/O |
+| **OpenSSL** | 3.x (`3.4.1` vcpkg 오버라이드) | TLS, 암호화, JWKS/JWT |
+| **pacs_system** | Tier 5 (kcenon ecosystem) | DICOM 네트워크 및 데이터셋 서비스 |
 
 ### 5.3 Build Dependencies
 
-```cmake
-# vcpkg.json
+```json
+// vcpkg.json (C++ 서버 및 서비스 의존성)
 {
+    "name": "dicom-viewer",
+    "version": "0.3.0",
     "dependencies": [
-        { "name": "itk", "features": ["vtk"] },
-        { "name": "vtk", "features": ["qt"] },
-        { "name": "qt6" },
-        { "name": "pacs-system" }
+        "spdlog", "fmt", "nlohmann-json", "gtest",
+        "jwt-cpp", "curl", "hiredis", "libpq"
     ]
 }
 ```
+> 추가 시스템/에코시스템 의존성: ITK 5.4+, VTK 9.3+, GDCM, FFTW3, OpenSSL 3.x, ZLIB, Expat, `pacs_system` (kcenon Tier 0–4 포함) 및 `client/`용 Node.js 20+.
 
 ---
 
@@ -680,88 +820,53 @@
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                        DICOM Viewer Architecture                         │
 ├─────────────────────────────────────────────────────────────────────────┤
-│                                                                         │
 │   ┌─────────────────────────────────────────────────────────────────┐  │
-│   │                          UI Layer                                │  │
-│   │                                                                   │  │
-│   │  MainWindow ─┬─ PatientBrowser (환자/시리즈 탐색)                │  │
-│   │              ├─ ViewportManager (뷰포트 관리)                    │  │
-│   │              ├─ ToolsPanel (도구 패널)                           │  │
-│   │              └─ StatusBar (상태 표시)                            │  │
-│   │                                                                   │  │
+│   │                웹 클라이언트 레이어 (`client/`)                  │  │
+│   │  AppLayout ─┬─ PatientBrowser / Study & PACS 쿼리               │  │
+│   │             ├─ ViewportGrid / RemoteViewport (WebSocket v2)     │  │
+│   │             ├─ SidePanel (Seg / Measure / Flow / Report)        │  │
+│   │             └─ StatusBar (세션 및 프레임 텔레메트리)             │  │
+│   └─────────────────────────────────────────────────────────────────┘  │
+│                              │ REST (/api/v1/*) + WS v2                 │
+│                              ↓                                          │
+│   ┌─────────────────────────────────────────────────────────────────┐  │
+│   │                  서버 API 레이어 (`server/`)                     │  │
+│   │  ApiServer (Crow) ─┬─ auth / session / study / pacs 라우트      │  │
+│   │                    ├─ render / segmentation / measurement       │  │
+│   │                    └─ flow / cardiac / export / health 라우트   │  │
 │   └─────────────────────────────────────────────────────────────────┘  │
 │                              │                                          │
 │                              ↓                                          │
 │   ┌─────────────────────────────────────────────────────────────────┐  │
-│   │                      Controller Layer                            │  │
-│   │                                                                   │  │
-│   │  ViewerController ─┬─ LoadingController (로딩 제어)              │  │
-│   │                    ├─ RenderingController (렌더링 제어)          │  │
-│   │                    └─ ToolController (도구 제어)                 │  │
-│   │                                                                   │  │
+│   │            14개 모듈형 정적 서비스 (`src/services/`)             │  │
+│   │  render_service | segmentation_service | measurement_service    │  │
+│   │  preprocessing_service | pacs_service | export_service          │  │
+│   │  flow_service | enhanced_dicom_service | cardiac_service        │  │
+│   │  coordinate_service | auth_service | store_service | config     │  │
 │   └─────────────────────────────────────────────────────────────────┘  │
 │                              │                                          │
 │                              ↓                                          │
 │   ┌─────────────────────────────────────────────────────────────────┐  │
-│   │                       Service Layer                              │  │
-│   │                                                                   │  │
-│   │  ┌───────────────┐  ┌───────────────┐  ┌───────────────────────┐│  │
-│   │  │ ImageService  │  │ RenderService │  │    NetworkService     ││  │
-│   │  │               │  │               │  │                       ││  │
-│   │  │ • Loading     │  │ • Volume      │  │ • C-FIND              ││  │
-│   │  │ • Processing  │  │ • Surface     │  │ • C-MOVE              ││  │
-│   │  │ • Segmentation│  │ • MPR         │  │ • C-STORE             ││  │
-│   │  │ • Measurement │  │ • 2D View     │  │                       ││  │
-│   │  └───────────────┘  └───────────────┘  └───────────────────────┘│  │
-│   │                                                                   │  │
+│   │              코어 / 데이터 레이어 (`dicom_viewer_core`)          │  │
+│   │  DicomLoader | SeriesBuilder | ImageConverter | ProjectManager   │  │
 │   └─────────────────────────────────────────────────────────────────┘  │
-│                              │                                          │
-│                              ↓                                          │
-│   ┌─────────────────────────────────────────────────────────────────┐  │
-│   │                        Data Layer                                │  │
-│   │                                                                   │  │
-│   │  ┌───────────────┐  ┌───────────────┐  ┌───────────────────────┐│  │
-│   │  │ ImageData     │  │ DicomData     │  │     MetaData          ││  │
-│   │  │               │  │               │  │                       ││  │
-│   │  │ • ITK Image   │  │ • pacs_system │  │ • Patient Info        ││  │
-│   │  │ • VTK Image   │  │   Dataset     │  │ • Study Info          ││  │
-│   │  │               │  │               │  │ • Series Info         ││  │
-│   │  └───────────────┘  └───────────────┘  └───────────────────────┘│  │
-│   │                                                                   │  │
-│   └─────────────────────────────────────────────────────────────────┘  │
-│                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### 6.2 Module Dependencies
 
 ```
-┌─────────────────────────────────────────────────────────────────────────┐
-│                        Module Dependencies                               │
-├─────────────────────────────────────────────────────────────────────────┤
-│                                                                         │
-│   dicom_viewer_ui                                                       │
-│        │                                                                │
-│        ↓                                                                │
-│   dicom_viewer_controller ←─────────────────────────────────┐          │
-│        │                                                    │          │
-│        ↓                                                    │          │
-│   ┌────┴────┬────────────────┬────────────────┐             │          │
-│   ↓         ↓                ↓                ↓             │          │
-│   image_    render_          network_         measurement_  │          │
-│   service   service          service          service       │          │
-│   │         │                │                │             │          │
-│   └────┬────┴────────────────┴────────────────┘             │          │
-│        ↓                                                    │          │
-│   dicom_viewer_core (공통 데이터 구조, 유틸리티)  ───────────┘          │
-│        │                                                                │
-│        ↓                                                                │
-│   ┌────┴────┬────────────────┬────────────────┐                        │
-│   ↓         ↓                ↓                ↓                        │
-│   pacs_     ITK              VTK              Qt6                       │
-│   system                                                                │
-│                                                                         │
-└─────────────────────────────────────────────────────────────────────────┘
+dicom_viewer (헤드리스 Crow 서버 실행 파일)
+    ├── render_service ────── VTK 9.3+ (오프스크린, vtkFlyingEdges3D)
+    ├── segmentation_service ─ ITK 5.4+ (LevelSets, Watershed)
+    ├── measurement_service / preprocessing_service / export_service
+    ├── pacs_service ──────── pacs_system (C-ECHO/FIND/MOVE/STORE, DICOMweb)
+    ├── flow_service / cardiac_service / enhanced_dicom_service (GDCM)
+    ├── auth_service / store_service / config_service / coordinate_service
+    └── dicom_viewer_core ─── ITK + GDCM + zlib
+
+client/ (React 18.3.1 + TypeScript 5.5.3 + Vite 8.4.2)
+    └── REST (`httpClient`) + 바이너리 WebSocket v2 (`wsManager`) ──> dicom_viewer
 ```
 
 ---
@@ -771,27 +876,28 @@
 ### 7.1 Release Schedule
 
 ```
-┌─────────────────────────────────────────────────────────────────────────┐
-│                          Release Timeline                                │
-├─────────────────────────────────────────────────────────────────────────┤
-│                                                                         │
-│   Phase 1: Foundation        Phase 2: Core        Phase 3: Enhancement  │
-│   ─────────────────          ──────────────       ──────────────────    │
-│                                                                         │
-│   v0.1 ──┬── v0.2 ──┬── v0.3 ──┬── v0.4 ──┬── v0.5 ──┬── v1.0         │
-│   (Pre)  │  (Pre)   │  (MVP)   │  (Core)  │  (Enh)   │  (Release)      │
-│   ┌──────┘   ┌──────┘   ┌──────┘   ┌──────┘   ┌──────┘                 │
-│   │          │          │          │          │                         │
-│   Week 1-2   Week 3-4   Week 5-8   Week 9-12  Week 13-16               │
-│                                                                         │
-│   • 프로젝트  • DICOM    • MPR 뷰   • PACS     • DR/CR                  │
-│     설정       로딩     • 볼륨 렌더링  연동    • 고급 분할              │
-│   • 기본 UI  • ITK/VTK  • 표면 렌더링• 측정    • 정량 분석             │
-│              통합      • 프리셋    • 기본 분할 • 리포트                │
-│                                                                         │
-│   ※ v0.x.x: Pre-release (개발 중)  /  v1.0.0+: 정식 릴리스             │
-│                                                                         │
-└─────────────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────────────────┐
+│                          Release Timeline                                        │
+├─────────────────────────────────────────────────────────────────────────────────┤
+│                                                                                 │
+│   Phase 1: Foundation    Phase 2: Core     Phase 3: Enhance  Phase 4: Advanced  │
+│   ─────────────────      ──────────────   ────────────────   ──────────────────  │
+│                                                                                 │
+│   v0.1 ─┬─ v0.2 ─┬─ v0.3 ─┬─ v0.4 ─┬─ v0.5 ─┬─ v0.6 ─┬─ v0.7 ─┬─ v1.0      │
+│   (Pre) │ (Pre)  │ (MVP)  │ (Core) │ (Enh)  │ (Flow) │(Card.) │ (Release)   │
+│         │        │  ✅    │  ✅    │  ✅    │  ✅    │  ✅    │              │
+│   ┌─────┘  ┌─────┘  ┌─────┘  ┌─────┘  ┌─────┘  ┌─────┘  ┌─────┘             │
+│   │        │        │        │        │        │        │                     │
+│   Wk 1-2   Wk 3-4   Wk 5-8   Wk 9-12  Wk 13-16 Wk 17-24 Wk 25-32           │
+│                                                                                 │
+│   • 프로젝트 • DICOM • MPR 뷰  • PACS    • DR/CR   • 4D Flow • Cardiac         │
+│     설정      로딩    • 볼륨    연동      • 고급분할 • Flow viz• Enhanced        │
+│   • 기본 UI  • ITK/  • 표면    • 측정    • 정량분석 • 정량화  • 내보내기        │
+│               VTK    • 프리셋  • 기본분할• 리포트  • WSS/TKE                   │
+│                                                                                 │
+│   ※ v0.x.x: Pre-release (개발 중) / v1.0.0+: 정식 릴리스                        │
+│                                                                                 │
+└─────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### 7.2 Milestone Details
@@ -801,7 +907,7 @@
 | 항목 | 설명 | 완료 기준 |
 |------|------|-----------|
 | M1.1 | 프로젝트 구조 설정 | CMake 빌드 성공 |
-| M1.2 | Qt6 기본 UI | MainWindow, 기본 레이아웃 |
+| M1.2 | 서버 및 웹 UI 골격 | 헤드리스 Crow 서버 스캐폴드 + React 18 `AppLayout` (PR #542 전환) |
 | M1.3 | pacs_system 연동 | 단일 DICOM 파일 로드 |
 | M1.4 | ITK 연동 | pacs → ITK 3D 볼륨 변환 |
 | M1.5 | VTK 연동 | ITK → VTK 변환, 기본 렌더링 |
@@ -813,7 +919,7 @@
 | M2.1 | DICOM 시리즈 로딩 | 512x512x300 볼륨 3초 이내 로드 |
 | M2.2 | 볼륨 렌더링 | GPU Ray Casting, 30 FPS |
 | M2.3 | MPR 뷰 | Axial/Coronal/Sagittal 동기화 |
-| M2.4 | 표면 렌더링 | Marching Cubes, 스무딩 |
+| M2.4 | 표면 렌더링 | `vtkFlyingEdges3D`, 스무딩 |
 | M2.5 | 프리셋 | CT Bone, CT Soft Tissue, CT Lung |
 | M2.6 | Window/Level | 마우스 드래그 조절 |
 
@@ -848,6 +954,32 @@
 | M4.10 | STL 내보내기 | 3D 프린팅용 메시 |
 | M4.11 | 사용자 설정 | 레이아웃, 프리셋 저장 |
 
+#### Milestone 5: 4D Flow MRI Analysis (v0.6.0) - Week 17-24
+
+| 항목 | 설명 | 완료 기준 |
+|------|------|-----------|
+| M5.1 | 4D Flow DICOM 파싱 | 벤더별(Siemens, Philips, GE) 파싱 검증 |
+| M5.2 | 속도 필드 조립 | VENC 스케일링 적용 벡터 필드 구성 |
+| M5.3 | 위상 보정 | 앨리어싱 해제, 와전류 보정 |
+| M5.4 | 시간축 탐색 | 심장 위상 슬라이더, ≥15 fps Cine 재생 |
+| M5.5 | 혈류 시각화 | 유선, 경로선, 벡터 글리프 |
+| M5.6 | 혈류 정량 분석 | 단면 유량 측정, 시간-속도 곡선 |
+| M5.7 | 고급 분석 | 혈관 경계면 WSS, OSI, TKE |
+| M5.8 | 혈류 내보내기/리포팅 | 혈류 결과 CSV 내보내기, PDF 리포트 통합 |
+| M5.9 | 통합 테스트 | 해석적 정답 데이터 기반 엔드투엔드 검증 |
+
+#### Milestone 6: Enhanced DICOM & Cardiac CT (v0.7.0) - Week 25-32
+
+| 항목 | 설명 | 완료 기준 |
+|------|------|-----------|
+| M6.1 | Enhanced DICOM IOD 파서 | 다중 프레임 CT/MR Enhanced IOD 파싱 검증 |
+| M6.2 | 프레임 추출 및 정렬 | `DimensionIndexSequence` 기반 정확한 정렬 |
+| M6.3 | ECG 게이트 위상 분리 | 트리거 시간별 심장 CT 위상 정상 분리 |
+| M6.4 | 관상동맥 CTA 중심선 | 중심선 추출 및 CPR 뷰 동작 |
+| M6.5 | 칼슘 스코어링 | 혈관별 분석 포함 Agatston 점수 |
+| M6.6 | Cine MRI 시간축 표시 | ≥15 fps 다중 위상 Cine 재생 |
+| M6.7 | 통합 테스트 | 심장 CT/MRI 데이터셋 엔드투엔드 검증 |
+
 ---
 
 ## 8. Risks & Mitigations
@@ -856,10 +988,12 @@
 
 | Risk | Impact | Probability | Mitigation |
 |------|--------|-------------|------------|
-| GPU 호환성 문제 | High | Medium | vtkSmartVolumeMapper로 CPU 폴백 |
+| GPU 호환성 문제 | High | Medium | `vtkSmartVolumeMapper` 기반 CPU 폴백 |
 | 대용량 데이터 메모리 부족 | High | Medium | 스트리밍 로딩, LOD 구현 |
-| ITK-VTK 버전 호환성 | Medium | Low | vcpkg로 버전 고정 |
-| 압축 포맷 디코딩 실패 | Medium | Low | pacs_system 코덱 사전 검증 |
+| ITK-VTK 버전 호환성 | Medium | Low | vcpkg 및 시스템 패키지로 버전 고정 |
+| 압축 포맷 디코딩 실패 | Medium | Low | `pacs_system` 코덱 사전 검증 |
+| 4D Flow 벤더별 DICOM 편차 | High | High | 주요 3대 벤더 데이터셋 검증 |
+| 4D Flow 메모리 압박 (>1 GB 데이터셋) | High | Medium | 슬라이딩 윈도우 캐시, 메모리 매핑 I/O |
 
 ### 8.2 Schedule Risks
 
@@ -867,7 +1001,7 @@
 |------|--------|-------------|------------|
 | VTK/ITK 학습 곡선 | Medium | High | 참조 문서 기반 예제 코드 활용 |
 | PACS 연동 복잡성 | Medium | Medium | 단위 테스트 환경 구축 |
-| UI/UX 요구사항 변경 | Low | Medium | 도킹 패널로 유연한 구조 |
+| UI/UX 요구사항 변경 | Low | Medium | 모듈형 React 패널과 Zustand 스토어 구조 |
 
 ---
 
@@ -877,8 +1011,10 @@
 
 | Modality | Code | Priority | 3D Support | 특징 |
 |----------|------|----------|------------|------|
-| CT | CT | P0 | Yes | 볼륨 렌더링, MPR, HU |
-| MRI | MR | P0 | Yes | 볼륨 렌더링, MPR, 다중 시퀀스 |
+| CT | CT | P0 | Yes | 볼륨 렌더링, MPR, HU, 심장 CT (ECG 게이트, CTA, 칼슘 점수) |
+| MRI | MR | P0 | Yes | 볼륨 렌더링, MPR, 다중 시퀀스, 4D Flow (속도 인코딩), Cine MRI |
+| Enhanced CT | CT (Enhanced) | P0 | Yes | 다중 프레임 IOD, 프레임별 Functional Groups |
+| Enhanced MR | MR (Enhanced) | P0 | Yes | 다중 프레임 IOD, 프레임별 Functional Groups |
 | DR (Digital Radiography) | DX | P2 | No | 2D 뷰잉 |
 | CR (Computed Radiography) | CR | P2 | No | 2D 뷰잉 |
 | PET | PT | P3 | Yes | 융합 뷰 (향후) |
@@ -911,6 +1047,10 @@
 | 0.1.0 | 2025-12-31 | Development Team | Initial PRD |
 | 0.2.0 | 2025-12-31 | Development Team | 세그먼테이션 및 영역 측정 기능 상세화 (FR-006, FR-007 확장, FR-012, FR-013 추가) |
 | 0.3.0 | 2026-02-11 | Development Team | DCMTK를 pacs_system으로 교체하여 DICOM 네트워크 운영 변경; 빌드 시스템과 버전 동기화 |
+| 0.4.0 | 2026-02-11 | Development Team | FR-014 (4D Flow MRI 분석, 21개 세부 요구사항), NFR-016~020, UC-11~12, Milestone 5 추가 |
+| 0.5.0 | 2026-02-12 | Development Team | FR-015 (Enhanced DICOM), FR-016 (Cardiac CT), FR-017 (Cine MRI), NFR-021~024, UC-13~16, Milestone 6 추가 |
+| 0.6.0 | 2026-02-20 | Development Team | FR-018 (데이터 내보내기 및 상호운용성), UC-17 추가 |
+| 0.3.0 | 2026-12-21 | Development Team | `CMakeLists.txt`(`0.3.0`) 기준으로 문서 버전 통일 및 EN/KR 완전 동기화; UI/기술 스택/아키텍처 명세를 헤드리스 Crow C++23 + React 18 웹 클라이언트 + `vtkFlyingEdges3D` 기준으로 현행화 |
 
 > **Note**: v0.x.x는 Pre-release 버전입니다. 정식 릴리스는 v1.0.0부터 시작됩니다.
 

@@ -1,3 +1,13 @@
+---
+doc_id: "DCV-ARCH-001"
+doc_title: "dicom_viewer Architecture"
+doc_version: "0.3.0"
+doc_date: "2026-12-21"
+doc_status: "Accepted"
+project: "dicom_viewer"
+category: "ARCH"
+---
+
 # dicom_viewer Architecture
 
 > **Language:** **English** | [한국어](ARCHITECTURE.kr.md)
@@ -8,11 +18,12 @@
 2. [System Structure](#system-structure)
 3. [Core Components](#core-components)
 4. [Service Layer](#service-layer)
-5. [UI Layer](#ui-layer)
+5. [Web Client and Server API Layer](#web-client-and-server-api-layer)
 6. [Data Flow](#data-flow)
 7. [Design Principles](#design-principles)
 8. [Dependencies](#dependencies)
 9. [Performance Targets](#performance-targets)
+10. [Test Infrastructure](#test-infrastructure)
 
 ---
 
@@ -20,14 +31,14 @@
 
 ### Purpose
 
-dicom_viewer is a high-performance medical image viewer for radiologists and researchers. It supports 3D volume rendering, MPR (Multi-Planar Reconstruction), segmentation, 4D Flow MRI analysis, and cardiac imaging workflows.
+`dicom_viewer` is a high-performance medical image viewer for radiologists and researchers. It supports offscreen GPU/CPU 3D volume rendering, MPR (Multi-Planar Reconstruction), interactive and automated segmentation, 4D Flow MRI analysis, and cardiac CT/MRI workflows delivered from a headless C++23 rendering server (`server/`) to a browser-based React 18 / TypeScript web client (`client/`).
 
 ### Design Goals
 
-- **Performance**: GPU-accelerated volume rendering at interactive frame rates
-- **Modularity**: Independent service modules with clear interfaces
-- **Extensibility**: Plugin-style vendor parsers and export formats
-- **Correctness**: DICOM standard compliance and accurate Hounsfield unit handling
+- **Performance**: Offscreen GPU-accelerated volume rendering streamed over binary WebSocket v2 at interactive frame rates
+- **Modularity**: 14 independent CMake static library targets with clear dependency boundaries
+- **Extensibility**: Plugin-style vendor parsers (`IVendorFlowParser`) and multi-format export pipelines
+- **Correctness**: DICOM standard compliance, explicit C++23 `std::expected` error handling, and accurate Hounsfield Unit calibration
 
 ---
 
@@ -35,434 +46,258 @@ dicom_viewer is a high-performance medical image viewer for radiologists and res
 
 ### Four-Layer Server-Client Architecture
 
-> **Architecture Note:** As of PR #542, the Qt6 desktop UI (`include/ui/`, `src/ui/`) was removed in favor of a headless C++ rendering server (`server/`, Crow REST + WebSocket) paired with a browser-based React 18 / TypeScript web client (`client/`).
+The system pairs a headless C++23 rendering server (`server/`, Crow `v1.3.5` REST + WebSocket v2 over standalone Asio `asio-1-30-2`) with a browser-based React `18.3.1` / TypeScript `5.5.3` / Vite `8.4.2` web client (`client/`).
 
-```
-+-----------------------------------------------------------+
-|  WEB CLIENT LAYER (React 18 + TypeScript + Vite)          |
-|  Browser UI, PatientBrowser, Viewport, MeasurementPanel   |
-+-----------------------------------------------------------+
-|  SERVER API LAYER (Crow REST + WebSocket)                 |
-|  Auth/JWT+CSRF, Study, Render, Segmentation, Measurement  |
-+-----------------------------------------------------------+
-|  SERVICE LAYER                                            |
-|  Render, Segmentation, Measurement, Preprocessing,        |
-|  PACS, Export, Flow, Cardiac, Enhanced DICOM,             |
-|  Coordinate, Auth, Audit, Store, Config                   |
-+-----------------------------------------------------------+
-|  CORE / DATA LAYER                                        |
-|  DicomLoader, SeriesBuilder, ImageConverter,               |
-|  HounsfieldConverter, ProjectManager, DataSerializer       |
-+-----------------------------------------------------------+
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/architecture-layers-dark.svg">
+  <img src="assets/diagrams/architecture-layers.svg" alt="dicom_viewer four-layer server-client architecture">
+</picture>
 
 ### Directory Layout
 
 ```
 dicom_viewer/
 ├── include/
-│   ├── core/                   # Core data structures and loaders
-│   │   ├── dicom_loader.hpp
-│   │   ├── series_builder.hpp
-│   │   ├── image_converter.hpp
-│   │   ├── hounsfield_converter.hpp
-│   │   ├── transfer_syntax_decoder.hpp
-│   │   ├── project_manager.hpp
-│   │   └── data_serializer.hpp
-│   └── services/               # Service layer modules
-│       ├── render/
-│       ├── segmentation/
-│       ├── measurement/
-│       ├── preprocessing/
-│       ├── export/
-│       ├── flow/
-│       ├── enhanced_dicom/
-│       ├── cardiac/
-│       ├── coordinate/
-│       ├── auth/
-│       ├── audit/
-│       ├── store/
-│       └── config/
-├── src/                        # Implementation files (mirrors include/)
-│   ├── core/
-│   └── services/
-├── server/                     # Headless C++ REST/WebSocket rendering server
+│   ├── core/                       # Core data structures, loaders, ZIP/NRRD serialization (11 headers)
+│   │   ├── detail/parallel_for.hpp
+│   │   ├── platform/macos_math_fix.hpp
+│   │   └── *.hpp                   # dicom_loader, series_builder, image_converter, ...
+│   └── services/                   # Flat service headers (15 headers: PACS, DICOMweb, audit_service, renderers)
+│       ├── auth/                   # AuthProvider, LdapAuthProvider, OidcAuthProvider, RbacChecker
+│       ├── cardiac/                # CalciumScorer, CardiacPhaseDetector, CineOrganizer, CPR, Centerline
+│       ├── config/                 # DeploymentConfig YAML/env configuration
+│       ├── coordinate/             # MPRCoordinateTransformer
+│       ├── enhanced_dicom/         # EnhancedDicomParser, FunctionalGroupParser, FrameExtractor
+│       ├── export/                 # Data/Mesh/EnSight/MATLAB/Video/SR exporters, ReportGenerator
+│       ├── flow/                   # FlowDicomParser, VelocityFieldAssembler, VendorParsers, VesselAnalyzer
+│       ├── measurement/            # Linear/Area/Volume/ROI/Shape measurement tools
+│       ├── preprocessing/          # Gaussian, Anisotropic, N4Bias, Isotropic, HistogramEqualizer
+│       ├── render/                 # OffscreenRenderContext, RenderSessionManager, FrameEncoder, WebSocketFrameStreamer (14 headers)
+│       ├── segmentation/           # Threshold/Region/LevelSet/Watershed, Brush/Hollow/Morphological (20 headers)
+│       └── store/                  # InMemorySessionStore, RedisSessionStore, PostgresAuditSink
+├── src/                            # Service & core C++23 implementations
+│   ├── core/                       # 8 implementation files
+│   └── services/                   # auth (4), cardiac (5), config (1), coordinate (1), enhanced_dicom (5),
+│                                   # export (8), flow (10), measurement (5), pacs (9, incl. audit_service.cpp),
+│                                   # preprocessing (5), render (19), segmentation (19), store (3)
+├── server/                         # Headless C++ REST/WebSocket rendering server executable (`dicom_viewer`)
 │   ├── CMakeLists.txt
 │   ├── Dockerfile
 │   ├── nginx/
 │   └── src/
-├── client/                     # React 18 + TypeScript + Vite web client
-├── config/                     # deployment.yaml configuration templates
+│       ├── main.cpp
+│       └── api/                    # api_server + 11 domain *_routes files (auth, cardiac, export, flow, health, measurement, pacs, render, segmentation, session, study)
+├── client/                         # React 18.3.1 + TypeScript 5.5.3 + Vite 8.4.2 web client
+│   └── src/
+│       ├── api/                    # httpClient, wsManager (WebSocket v2), endpoints
+│       ├── components/             # auth (3), dialogs (2), layout (4), panels (7), viewport (3)
+│       ├── stores/                 # 9 Zustand stores
+│       └── types/                  # api.ts, models.ts, websocket.ts
+├── config/                         # deployment.yaml configuration templates
 ├── tests/
-│   ├── unit/
-│   ├── integration/
-│   └── test_utils/
-├── fuzz/                       # libFuzzer targets (ZIP, NRRD parsers)
-├── docs/                       # Documentation (PRD, SRS, SDS, Architecture)
-└── benchmarks/                 # Performance benchmarks
+│   ├── unit/                       # 106 unit test source files
+│   ├── integration/                # 7 integration test source files
+│   └── test_utils/                 # Phantom and benchmark fixtures
+├── fuzz/                           # 3 libFuzzer targets (ZIP, NRRD, Enhanced DICOM parsers)
+├── docs/                           # Architecture, PRD, SRS, SDS, checklists, reference guides
+└── benchmarks/                     # Performance benchmark harness & Baseline documentation
 ```
 
-### Dependency Diagram
+### CMake Target Dependency Architecture
 
-```
-dicom_viewer (headless server executable)
-    │
-    ├── server API ──────────── Crow (REST + WebSocket, standalone asio)
-    │   ├── render_service ──── VTK (RenderingVolume, Offscreen)
-    │   ├── segmentation_service ── ITK (Segmentation, LevelSets)
-    │   ├── measurement_service
-    │   ├── preprocessing_service ── ITK (Filtering), FFTW3
-    │   ├── pacs_service ────── pacs_system (kcenon ecosystem)
-    │   ├── export_service
-    │   ├── flow_service
-    │   ├── cardiac_service
-    │   ├── enhanced_dicom_service ── GDCM
-    │   ├── auth/audit/store ── OpenSSL 3.x, jwt-cpp, libcurl, Redis, PostgreSQL
-    │   └── coordinate_service
-    │
-    ├── dicom_viewer_core ───── ITK (IO, GDCM), zlib
-    │
-    └── kcenon ecosystem
-        ├── pacs_system (DICOM network)
-        ├── thread_system (thread pool)
-        ├── logger_system (logging)
-        └── common_system (shared interfaces)
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/cmake-targets-dark.svg">
+  <img src="assets/diagrams/cmake-targets.svg" alt="dicom_viewer CMake target dependency graph">
+</picture>
 
 ---
 
 ## Core Components
 
-### 1. DicomLoader
+### 1. DicomLoader & SeriesBuilder
 
-**Role**: DICOM file parsing and series assembly
+**Role**: DICOM file parsing and 3D volume assembly
 
-**Key Classes**:
-- `DicomLoader`: File and directory scanning with metadata extraction
-- `SeriesBuilder`: Assembles ordered slices into 3D ITK volumes
-
-**Responsibilities**:
-- Parse DICOM tags (patient info, study/series metadata, pixel data)
-- Sort slices by position and orientation
-- Validate series consistency (spacing, orientation)
-- Build `itk::Image<short, 3>` volumes from ordered slices
+- `DicomLoader`: File and directory scanning with metadata and character-set extraction
+- `SeriesBuilder`: Assembles ordered slices by position and orientation into `itk::Image<short, 3>` volumes and validates series consistency
 
 ### 2. ImageConverter
 
 **Role**: Bridge between ITK and VTK image representations
 
-**Key Operations**:
-- `itk::Image` to `vtkImageData` conversion
-- Pixel type handling (8-bit, 16-bit, float)
-- Coordinate system alignment (ITK LPS to VTK RAS)
+- `itk::Image` to `vtkImageData` conversion (8-bit, 16-bit, float)
+- Coordinate system alignment between ITK LPS and VTK RAS conventions
 
 ### 3. HounsfieldConverter
 
 **Role**: CT pixel value to Hounsfield Unit mapping
 
-**Features**:
-- Rescale slope/intercept application
-- Tissue type classification (air, fat, water, soft tissue, bone)
-- Inverse conversion for stored value lookup
+- Applies DICOM Rescale Slope and Intercept
+- Tissue classification (air, fat, water, soft tissue, bone) and inverse stored-value mapping
 
 ### 4. TransferSyntaxDecoder
 
-**Role**: DICOM transfer syntax support
+**Role**: Compressed and uncompressed DICOM transfer syntax decoding
 
-**Supported Syntaxes**:
-- Implicit/Explicit VR Little Endian
-- JPEG Baseline, JPEG Lossless (Processes 14, 18)
-- JPEG 2000 (Lossless/Lossy)
-- JPEG-LS (Lossless/Near-Lossless)
-- RLE Lossless
+- Implicit/Explicit VR Little Endian, JPEG Baseline, JPEG Lossless (Processes 14, 18), JPEG 2000, HTJ2K, JPEG-LS, and RLE Lossless
 
-### 5. ProjectManager
+### 5. ProjectManager & DataSerializer
 
-**Role**: Project file persistence (.flo format)
+**Role**: Project file persistence (`.flo` format) and ZIP/NRRD archive handling
 
-**Features**:
-- ZIP-based container with NRRD image data
-- Segmentation mask serialization
-- Measurement and annotation persistence
+- `ZipArchive`: Secure ZIP container serialization with path-traversal and size bounds
+- Stores NRRD volume images, compressed segmentation label maps, measurements, and annotations
 
 ---
 
 ## Service Layer
 
-Each service is built as a separate CMake static library, enabling independent testing and clear dependency boundaries.
+Each service builds as an independent CMake static library (14 static libraries in total), enabling isolated unit testing and clear dependency boundaries.
 
-### Render Service
-
-6 rendering components providing VTK-based visualization.
+### Render Service (`render_service` — 19 `.cpp` units)
 
 | Component | Description |
 |-----------|-------------|
-| `VolumeRenderer` | GPU ray casting with CPU fallback, transfer function presets |
-| `SurfaceRenderer` | Marching Cubes isosurface extraction |
+| `VolumeRenderer` | Offscreen GPU ray casting with CPU fallback and transfer function presets |
+| `SurfaceRenderer` | Isosurface extraction using `vtkFlyingEdges3D` (3D triangle mesh generation) |
 | `MPRRenderer` | Synchronized Axial/Coronal/Sagittal slice views |
-| `ObliquResliceRenderer` | Arbitrary-angle reslicing |
-| `HemodynamicOverlayRenderer` | 4D Flow overlay on volume |
-| `StreamlineOverlayRenderer` | Fiber tracking visualization |
-| `TransferFunctionManager` | Color/opacity preset management with custom preset support |
+| `ObliqueResliceRenderer` | Arbitrary-angle oblique plane reslicing |
+| `HemodynamicOverlayRenderer` | 4D Flow scalar/vector overlay on 3D volume and MPR planes |
+| `HemodynamicSurfaceManager` | Surface overlay lifecycle for hemodynamic scalar mapping |
+| `StreamlineOverlayRenderer` | Flow streamline and LIC overlay visualization |
+| `TransferFunctionManager` | Color/opacity LUT preset management |
+| `AscViewController` | Axial/Sagittal/Coronal viewport coordination |
+| `OffscreenRenderContext` | Headless OpenGL/EGL/OSMesa offscreen VTK render window management |
+| `RenderSession` | Per-session stateful rendering pipeline (volume + MPR + segmentation overlay) |
+| `RenderSessionManager` | Concurrent session lifecycle, limits, and reaper management |
+| `FrameEncoder` | JPEG/PNG/raw frame & dirty-tile delta encoder for streaming |
+| `WebSocketFrameStreamer` | Binary WebSocket v2 frame publisher and input consumer |
+| `InputEventDispatcher` | Routes pointer, wheel, and keyboard events from WebSocket to VTK interactors |
+| `AdaptiveQualityController` | Dynamic resolution/JPEG quality scaling during camera interaction |
+| `DirtyRegionTracker` | Bounding-box dirty tile detector for incremental bandwidth reduction |
+| `SessionTokenValidator` | Session token cryptographic verification and binding |
+| `GpuMemoryBudgetManager` | Tracks GPU VRAM allocations and enforces eviction policies |
 
-### Segmentation Service
-
-16 components for interactive and automated segmentation.
+### Segmentation Service (`segmentation_service` — 19 `.cpp` units)
 
 | Component | Description |
 |-----------|-------------|
-| `ThresholdSegmenter` | Otsu automatic thresholding |
-| `RegionGrowingSegmenter` | Confidence connected region growing |
-| `LevelSetSegmenter` | Geodesic active contour (GAC) |
-| `WatershedSegmenter` | Morphological watershed |
-| `ManualSegmentationController` | Brush/eraser/fill tools |
-| `LabelManager` | Multi-label organization and color assignment |
-| `MorphologicalProcessor` | Opening, closing, island removal |
-| `SliceInterpolator` | Gap filling between manual segmentations |
-| `CenterlineTracer` | Vessel centerline extraction |
-| `LevelTracingTool` | Contour tracing at a specific intensity level |
-| `HollowTool` | Hollow-out segmented structures |
-| `MaskSmoother` | Gaussian smoothing on label maps |
+| `ThresholdSegmenter` | Otsu automatic and manual threshold segmentation |
+| `RegionGrowingSegmenter` | Confidence-connected and neighborhood region growing |
+| `LevelSetSegmenter` | Geodesic active contour (GAC) and shape detection level sets |
+| `WatershedSegmenter` | Morphological watershed segmentation |
+| `ManualSegmentationController` | Brush, eraser, polygon fill, and freehand editing controller |
+| `LabelManager` | Multi-label palette, naming, visibility, and opacity management |
+| `LabelMapOverlay` | RGBA label-map compositing for 2D slices |
+| `MprSegmentationRenderer` | MPR plane segmentation mask blending |
+| `MorphologicalProcessor` | Binary/label opening, closing, erosion, dilation, island removal |
+| `MaskBooleanOperations` | Union, intersection, and subtraction on label masks |
+| `SliceInterpolator` | Morphological contour interpolation across skipped slices |
+| `CenterlineTracer` | Vessel centerline tracing from binary masks |
+| `LevelTracingTool` | Iso-intensity contour snapping tool |
+| `HollowTool` | Hollow shell generation from solid masks |
+| `MaskSmoother` | Gaussian label-map smoothing |
 | `PhaseTracker` | Temporal mask propagation across cardiac phases |
-| `SegmentationCommand` | Undo/redo framework (Command pattern) |
-| `SnapshotCommand` | RLE-compressed undo history |
-| `LabelMapOverlay` | Segmentation overlay visualization |
+| `SegmentationCommand` | Command-pattern undo/redo stack |
+| `BrushStrokeCommand` / `SnapshotCommand` | Fine-grained brush undo and RLE-compressed full-mask snapshots |
 
-### Measurement Service
-
-| Component | Description |
-|-----------|-------------|
-| `LinearMeasurementTool` | Distance and angle measurements |
-| `AreaMeasurementTool` | Circular, elliptical, freehand ROI area |
-| `VolumeCalculator` | Segmented region volume (mm3, cm3, mL) |
-| `ROIStatistics` | Mean, StdDev, Min/Max, histogram |
-| `ShapeAnalyzer` | Surface area, sphericity, center of mass |
-
-### Preprocessing Service
+### Measurement Service (`measurement_service` — 5 `.cpp` units)
 
 | Component | Description |
 |-----------|-------------|
-| `GaussianSmoother` | Noise reduction via Gaussian blur |
-| `AnisotropicDiffusionFilter` | Edge-preserving smoothing |
-| `N4BiasCorrector` | MRI B1 bias field correction (requires FFTW) |
-| `IsotropicResampler` | Voxel spacing normalization |
-| `HistogramEqualizer` | Contrast enhancement |
+| `LinearMeasurementTool` | Distance, polyline, and angle / Cobb angle measurements |
+| `AreaMeasurementTool` | Circular, elliptical, polygon, and freehand ROI area |
+| `VolumeCalculator` | Segmented region volume calculation (`mm3`, `cm3`, `mL`) via `vtkFlyingEdges3D` / voxel counting |
+| `ROIStatistics` | Mean, StdDev, Min/Max, skewness, kurtosis, and HU histogram |
+| `ShapeAnalyzer` | Surface area, sphericity, flatness, and center of mass |
 
-### PACS Service
-
-Built on the kcenon pacs_system library for DICOM network operations.
+### Preprocessing Service (`preprocessing_service` — 5 `.cpp` units)
 
 | Component | Description |
 |-----------|-------------|
-| `DicomEchoScu` | C-ECHO verification |
-| `DicomFindScu` | C-FIND query (patient/study/series/image) |
-| `DicomMoveScu` | C-MOVE image retrieval |
-| `DicomStoreScp` | C-STORE SCP server for receiving images |
-| `PacsConfigManager` | Server configuration persistence (QSettings) |
+| `GaussianSmoother` | 3D discrete Gaussian noise reduction |
+| `AnisotropicDiffusionFilter` | Edge-preserving curvature anisotropic diffusion |
+| `N4BiasCorrector` | MRI B1 bias field correction |
+| `IsotropicResampler` | Windowed Sinc / B-spline / linear isotropic voxel resampling |
+| `HistogramEqualizer` | Adaptive CLAHE / histogram contrast enhancement |
 
-### Export Service
-
-| Component | Description |
-|-----------|-------------|
-| `DataExporter` | NRRD image export with metadata |
-| `MeshExporter` | STL (binary/ASCII), OBJ, PLY mesh export |
-| `ReportGenerator` | PDF/HTML medical reports |
-| `MeasurementSerializer` | JSON/CSV measurement data |
-| `DicomSRWriter` | DICOM Structured Report creation |
-| `EnsightExporter` | Ensight Gold format for CFD tools |
-| `MatlabExporter` | MATLAB v5 .mat file format |
-| `VideoExporter` | OGG Theora video generation |
-
-### Flow Service
-
-4D Flow MRI analysis with vendor-specific parsing.
+### PACS Service (`pacs_service` — 9 `.cpp` units)
 
 | Component | Description |
 |-----------|-------------|
-| `FlowDicomParser` | 4D Flow series detection and organization |
-| `VelocityFieldAssembler` | Vector field from velocity-encoded components |
-| `PhaseCorrector` | Aliasing unwrap and eddy current correction |
-| `TemporalNavigator` | Phase/frame navigation for 4D sequences |
-| `FlowVisualizer` | Streamline, pathline, glyph rendering |
-| `FlowQuantifier` | Flow rate, velocity curves, pressure gradient |
-| `VesselAnalyzer` | WSS, OSI, Turbulent Kinetic Energy |
+| `DicomEchoScu` / `DicomFindScu` / `DicomMoveScu` | C-ECHO, C-FIND, and C-MOVE DIMSE operations via `pacs_system` |
+| `DicomStoreScp` | C-STORE SCP receiver for incoming DICOM associations |
+| `DicomwebService` | WADO-RS, STOW-RS, QIDO-RS HTTP/DICOMweb gateway |
+| `PacsConfigManager` | Server configuration persistence in JSON via `nlohmann::json` |
+| `QueryCacheManager` | Query result caching for repeated PACS lookups |
+| `StorageCommitmentService` | N-ACTION / N-EVENT-REPORT storage commitment workflow |
+| `AuditService` | HIPAA/ATNA audit event emitter (`include/services/audit_service.hpp`, `src/services/pacs/audit_service.cpp`) |
 
-**Vendor Parsers** (Strategy pattern):
-- `SiemensFlowParser`: Siemens VENC extraction
-- `PhilipsFlowParser`: Philips VENC extraction
-- `GEFlowParser`: GE VENC extraction
+### Export, Flow, Enhanced DICOM, Cardiac, Auth, Store, Config, Coordinate Services
 
-### Enhanced DICOM Service
-
-Multi-frame Enhanced DICOM IOD parsing using GDCM.
-
-| Component | Description |
-|-----------|-------------|
-| `EnhancedDicomParser` | Multi-frame IOD detection and parsing |
-| `FunctionalGroupParser` | Shared and per-frame metadata extraction |
-| `FrameExtractor` | Individual frame extraction from pixel data |
-| `DimensionIndexSorter` | Frame ordering by spatial/temporal dimensions |
-| `SeriesClassifier` | Single-frame vs multi-frame classification |
-
-### Cardiac Service
-
-| Component | Description |
-|-----------|-------------|
-| `CardiacPhaseDetector` | ECG-gated phase separation |
-| `CalciumScorer` | Agatston, volume, and mass calcium scoring |
-| `CoronaryCenterlineExtractor` | Vessel centerline tracing |
-| `CurvedPlanarReformatter` | Curved planar reformation (CPR) |
-| `CineOrganizer` | Cine sequence organization (SA, 2CH, 3CH, 4CH) |
-
-### Coordinate Service
-
-| Component | Description |
-|-----------|-------------|
-| `MPRCoordinateTransformer` | Unified coordinate system with crosshair sync |
+- **Export Service (`export_service` — 8 `.cpp`)**: `DataExporter` (NRRD), `MeshExporter` (STL via `vtkFlyingEdges3D`, OBJ, PLY), `ReportGenerator` (PDF/HTML), `MeasurementSerializer` (JSON/CSV), `DicomSRWriter`, `EnsightExporter`, `MatlabExporter`, `VideoExporter`.
+- **Flow Service (`flow_service` — 10 `.cpp`)**: `FlowDicomParser`, `VelocityFieldAssembler`, `PhaseCorrector`, `TemporalNavigator` (`PhaseCache`), `FlowVisualizer`, `FlowQuantifier`, `VesselAnalyzer`, and Strategy-pattern vendor parsers (`SiemensFlowParser`, `PhilipsFlowParser`, `GEFlowParser`).
+- **Enhanced DICOM Service (`enhanced_dicom_service` — 5 `.cpp`)**: `EnhancedDicomParser`, `FunctionalGroupParser`, `FrameExtractor`, `DimensionIndexSorter`, `SeriesClassifier`.
+- **Cardiac Service (`cardiac_service` — 5 `.cpp`)**: `CardiacPhaseDetector`, `CalciumScorer`, `CoronaryCenterlineExtractor`, `CurvedPlanarReformatter`, `CineOrganizer`.
+- **Coordinate Service (`coordinate_service` — 1 `.cpp`)**: `MPRCoordinateTransformer` (3-plane crosshair synchronization and world/voxel conversions).
+- **Auth (`auth_service` — 4 `.cpp`), Store (`store_service` — 3 `.cpp`), Config (`config_service` — 1 `.cpp`)**: `AuthProviderFactory`, `LdapAuthProvider`, `OidcAuthProvider` (RS256 JWKS), `RbacChecker`, `InMemorySessionStore`, `RedisSessionStore`, `PostgresAuditSink`, `DeploymentConfig`.
 
 ---
 
-## UI Layer
+## Web Client and Server API Layer
 
-### Component Hierarchy
+### Headless Server REST & WebSocket API (`server/`)
 
-```
-MainWindow
-├── Central Widget
-│   ├── ViewportWidget (1x1 or 2x2 layout)
-│   │   ├── MPRViewWidget (Axial / Coronal / Sagittal)
-│   │   ├── DRViewer (2D DR/CR viewing)
-│   │   └── Display3DController (Volume render controls)
-│   └── ViewportLayoutManager (layout switching)
-│
-├── Dock Panels
-│   ├── PatientBrowser (series list with classification)
-│   ├── ToolsPanel (measurement and segmentation tools)
-│   ├── SegmentationPanel (label management, brush controls)
-│   ├── StatisticsPanel (ROI statistics display)
-│   ├── OverlayControlPanel (segmentation visibility/opacity)
-│   ├── FlowToolPanel (4D Flow controls)
-│   ├── ReportPanel (report generation)
-│   └── WorkflowPanel (S/P mode, phase slider)
-│
-├── Dialogs
-│   ├── SettingsDialog (log level, UI preferences)
-│   ├── PacsConfigDialog (PACS server configuration)
-│   ├── QuantificationWindow (flow/cardiac metrics)
-│   ├── VideoExportDialog (video export parameters)
-│   └── MaskWizard (multi-step segmentation wizard)
-│
-└── Widgets
-    ├── PhaseSliderWidget (cardiac phase / temporal frame)
-    ├── SPModeToggle (Single/Phase mode switching)
-    ├── FlowGraphWidget (time-series chart, QPainter)
-    └── WorkflowTabBar (tab-based workflow navigation)
-```
+`server/src/main.cpp` launches `ApiServer` using Crow `v1.3.5` and standalone Asio `asio-1-30-2`, wiring 11 domain route modules:
 
-### Key UI Patterns
+- `/api/v1/health` (`health_routes`): Liveness, readiness, and version reporting (`0.3.0`)
+- `/api/v1/auth` (`auth_routes`): Cookie/JWT + CSRF authentication, LDAP/OIDC login, token refresh
+- `/api/v1/sessions` (`session_routes`): Render session creation, capability negotiation, teardown
+- `/api/v1/studies` (`study_routes`): Local directory / uploaded DICOM study scanning and series inspection
+- `/api/v1/pacs` (`pacs_routes`): C-ECHO, C-FIND, C-MOVE, SCP status, and server profile configuration
+- `/api/v1/render` (`render_routes`): Volume rendering presets, MPR slicing, oblique reslice, transfer functions
+- `/api/v1/segmentation` (`segmentation_routes`): Auto/manual segmentation, label editing, morphological ops, undo/redo
+- `/api/v1/measurements` (`measurement_routes`): Distance, angle, ROI area, stats, volume, shape analysis
+- `/api/v1/flow` (`flow_routes`): 4D Flow assembly, VENC unwrap, streamline params, WSS/OSI/TKE quantification
+- `/api/v1/cardiac` (`cardiac_routes`): Coronary centerline/CPR, calcium score, cine phases
+- `/api/v1/export` (`export_routes`): Mesh (STL/OBJ/PLY), NRRD, EnSight, MATLAB, DICOM SR, CSV/JSON, PDF/HTML, video downloads
+- `ws://<host>:<ws-port>/ws/render/<sessionId>`: WebSocket v2 multiplexed binary frames (16-byte big-endian frame header + JPEG/PNG/delta tiles) and JSON input/control messages
 
-- **Pimpl**: All major UI classes use pointer-to-implementation for ABI stability
-- **Dock Widgets**: Panels are Qt dock widgets, allowing flexible layout
-- **Signal/Slot**: Qt signal/slot mechanism for inter-component communication
-- **MVC separation**: Controllers (e.g., `MaskWizardController`, `Display3DController`) separate logic from view
+### Browser Web Client Hierarchy (`client/`)
+
+React `18.3.1` + TypeScript `5.5.3` + Vite `8.4.2` connects to `server/` via `httpClient` (httpOnly cookie + CSRF token injection), TanStack Query (`@tanstack/react-query ^5.56.2`), and `wsManager` (binary WebSocket v2 decoder), managing UI state across 9 Zustand (`^4.5.4`) stores (`authStore`, `flowStore`, `measurementStore`, `pacsStore`, `segmentationStore`, `sessionStore`, `studyStore`, `uiStore`, `viewportStore`).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/react-client-hierarchy-dark.svg">
+  <img src="assets/diagrams/react-client-hierarchy.svg" alt="dicom_viewer React web client component hierarchy">
+</picture>
 
 ---
 
 ## Data Flow
 
-### DICOM File to Rendered Image
+### Imaging, 4D Flow, Cardiac & Export Pipelines
 
-```
-1. FILE LOADING
-   DICOM files --> DicomLoader.scanDirectory()
-   --> SliceInfo[] (metadata per slice)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/data-flow-pipelines-dark.svg">
+  <img src="assets/diagrams/data-flow-pipelines.svg" alt="dicom_viewer data flow pipelines">
+</picture>
 
-2. SERIES ASSEMBLY
-   SliceInfo[] --> SeriesBuilder.buildVolume()
-   --> itk::Image<short, 3> (sorted 3D volume)
-
-3. ENHANCED DICOM (if multi-frame)
-   Multi-frame file --> EnhancedDicomParser
-   --> FrameExtractor --> per-frame volumes
-
-4. PREPROCESSING (optional)
-   itk::Image --> GaussianSmoother / N4BiasCorrector
-   --> filtered itk::Image
-
-5. FORMAT CONVERSION
-   itk::Image --> ImageConverter --> vtkImageData
-
-6. VOLUME RENDERING
-   vtkImageData --> VolumeRenderer
-   --> TransferFunction --> VTK render pipeline
-
-7. MPR VIEWS
-   vtkImageData --> MPRRenderer (3 planes)
-   --> MPRCoordinateTransformer (crosshair sync)
-```
-
-### 4D Flow Pipeline
-
-```
-DICOM files --> FlowDicomParser --> VendorParser (Siemens/Philips/GE)
---> PhaseCorrector --> VelocityFieldAssembler
---> FlowVisualizer (streamlines) + FlowQuantifier (metrics)
---> VesselAnalyzer (WSS, OSI, TKE)
-```
-
-### Cardiac Pipeline
-
-```
-Enhanced CT --> CardiacPhaseDetector --> phase volumes
---> CalciumScorer (Agatston score)
---> CoronaryCenterlineExtractor --> CurvedPlanarReformatter (CPR)
-```
-
-### Export Pipeline
-
-```
-Volume/Mesh/Measurements --> DataExporter
---> NRRD, STL, OBJ, PLY, PDF, HTML, JSON, CSV,
-    DICOM SR, Ensight, MATLAB .mat, OGG video
-```
+1. **DICOM Ingestion & Assembly**: `DicomLoader` scans series and delegates multi-frame IODs to `EnhancedDicomParser` (`FrameExtractor`, `DimensionIndexSorter`); `SeriesBuilder` constructs an `itk::Image<short, 3>`.
+2. **Preprocessing & Conversion**: Optional ITK filters (`GaussianSmoother`, `AnisotropicDiffusionFilter`, `N4BiasCorrector`, `IsotropicResampler`, `HistogramEqualizer`) feed `ImageConverter` to produce `vtkImageData`.
+3. **Offscreen Rendering & Streaming**: `RenderSession` updates `VolumeRenderer`, `MPRRenderer`, `SurfaceRenderer` (`vtkFlyingEdges3D`), and `LabelMapOverlay` in `OffscreenRenderContext`. `DirtyRegionTracker` and `FrameEncoder` package encoded frames for `WebSocketFrameStreamer` -> browser `<canvas>` in `RemoteViewport`.
+4. **4D Flow & Cardiac Pipelines**: Vendor flow parsers (`SiemensFlowParser`, `PhilipsFlowParser`, `GEFlowParser`) extract VENC and phase images -> `PhaseCorrector` -> `VelocityFieldAssembler` -> `FlowVisualizer` / `FlowQuantifier` / `VesselAnalyzer`; cardiac CT/MR routes through `CardiacPhaseDetector`, `CalciumScorer`, `CoronaryCenterlineExtractor`, and `CurvedPlanarReformatter`.
+5. **Export Pipeline**: Volumes, surfaces (`vtkFlyingEdges3D`), statistics, and hemodynamic tensors export to NRRD, STL, OBJ, PLY, PDF/HTML, JSON/CSV, DICOM SR, EnSight Gold, MATLAB `.mat`, or OGG video.
 
 ---
 
 ## Design Principles
 
-### 1. Pimpl (Pointer to Implementation)
-
-All major classes use the Pimpl idiom to hide implementation details, reduce compile times, and maintain ABI stability.
-
-```cpp
-class VolumeRenderer {
-public:
-    VolumeRenderer();
-    ~VolumeRenderer();
-    VolumeRenderer(VolumeRenderer&&) noexcept;
-    VolumeRenderer& operator=(VolumeRenderer&&) noexcept;
-    // public API ...
-private:
-    struct Impl;
-    std::unique_ptr<Impl> impl_;
-};
-```
-
-### 2. std::expected Error Handling (C++23)
-
-Service methods return `std::expected<T, std::string>` for explicit, exception-free error propagation.
-
-### 3. Strategy Pattern
-
-Vendor-specific logic (e.g., flow DICOM parsing) uses the Strategy pattern with a common interface (`IVendorFlowParser`) and concrete implementations per vendor.
-
-### 4. Command Pattern
-
-Segmentation undo/redo uses the Command pattern. `SnapshotCommand` stores RLE-compressed label maps for memory-efficient undo history.
-
-### 5. Service Layer Isolation
-
-Each service is a separate CMake static library with its own source and header directories. Services communicate through well-defined interfaces, not internal implementation details.
+1. **Pimpl (Pointer to Implementation)**: All major service classes isolate VTK/ITK/GDCM headers behind opaque `struct Impl` pointers for fast incremental builds and binary ABI stability.
+2. **C++23 `std::expected` Error Handling**: Service operations return `std::expected<T, std::string>` (or domain error structs) rather than throwing exceptions across module boundaries.
+3. **Strategy Pattern**: Vendor-specific 4D Flow DICOM parsers implement `IVendorFlowParser` for extensible manufacturer support.
+4. **Command Pattern**: `SegmentationCommand`, `BrushStrokeCommand`, and `SnapshotCommand` provide RLE-compressed undo/redo history.
+5. **Service Layer Isolation**: Every domain builds into its own CMake static library (`render_service`, `segmentation_service`, etc.) linked cleanly by `dicom_viewer` and test executables.
 
 ---
 
@@ -472,58 +307,49 @@ Each service is a separate CMake static library with its own source and header d
 
 | Library | Version | Purpose |
 |---------|---------|---------|
-| Crow + standalone Asio | FetchContent | Headless HTTP REST + WebSocket server API (`CROW_ENABLE_SSL=OFF`, TLS via reverse proxy) |
-| React + TypeScript + Vite | 18 / 5.5 / 8.4 | Browser web client under `client/` |
-| VTK | 9.3+ | 3D visualization and offscreen volume rendering |
-| ITK | 5.4+ | Medical image processing and DICOM I/O |
-| GDCM | - | Low-level DICOM tag parsing (Enhanced DICOM) |
-| FFTW3 | - | FFT for N4 bias field correction |
-| OpenSSL | 3.x | TLS / cryptographic operations and JWKS/JWT support |
-| jwt-cpp | - | JWT token verification and OIDC RS256/JWKS support |
-| libcurl | - | HTTPS JWKS fetch in `OidcAuthProvider` (optional) |
-| hiredis / libpq | - | Redis session store and PostgreSQL HIPAA audit sink (optional) |
-| spdlog | - | High-performance logging |
-| fmt | - | String formatting |
-| nlohmann_json | - | JSON serialization |
-| zlib | - | Compression (project files) |
-| Google Test | - | Testing framework |
+| Crow + standalone Asio | `v1.3.5` / `asio-1-30-2` | Headless HTTP REST + WebSocket v2 server (`CROW_ENABLE_SSL=OFF`; TLS via reverse proxy) |
+| React + TypeScript + Vite | `18.3.1` / `5.5.3` / `8.4.2` | Browser web client under `client/` |
+| VTK | `9.3+` | Offscreen 3D volume rendering, `vtkFlyingEdges3D` surface extraction, MPR |
+| ITK | `5.4+` | Medical image processing, segmentation, registration, and DICOM I/O |
+| GDCM | System / vcpkg | Low-level DICOM tag parsing and Enhanced DICOM |
+| FFTW3 | System / vcpkg | Accelerated FFT operations for image filtering and N4 support |
+| OpenSSL | `3.x` (`3.4.1` override) | Cryptographic operations, TLS support, and JWT/JWKS verification |
+| jwt-cpp | System / vcpkg | JWT access/refresh token signing and OIDC RS256 verification |
+| libcurl / libldap | Optional | HTTPS JWKS fetch (`OidcAuthProvider`) and LDAP bind (`LdapAuthProvider`) |
+| hiredis / libpq | Optional | Redis session persistence (`RedisSessionStore`) and PostgreSQL audit sink (`PostgresAuditSink`) |
+| spdlog / fmt / nlohmann_json / zlib | System / vcpkg | Structured logging, formatting, JSON persistence, and `.flo` ZIP compression |
+| Google Test / Benchmark | System / vcpkg | Unit, integration, and benchmark suites |
 
-### kcenon Ecosystem
+### kcenon Ecosystem Integration
 
-| Library | Purpose |
-|---------|---------|
-| pacs_system | DICOM network operations (SCU/SCP) |
-| thread_system | Thread pool and job scheduling |
-| logger_system | Structured logging infrastructure |
-| common_system | Shared interfaces (IExecutor, Result<T>) |
+`dicom_viewer` sits at Tier 5 of the kcenon ecosystem, building on [pacs_system](https://github.com/kcenon/pacs_system) and foundational runtime libraries (`common_system`, `thread_system`, `logger_system`, `container_system`, `network_system`).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/ecosystem-self-dark.svg">
+  <img src="assets/diagrams/ecosystem-self.svg" alt="kcenon ecosystem dependency topology for dicom_viewer">
+</picture>
 
 ---
 
 ## Performance Targets
 
+See [Performance Baseline](performance/BASELINE.md) and [Benchmarks](BENCHMARKS.md) for measured data.
+
 | Metric | Target | Condition |
 |--------|--------|-----------|
-| CT Series Loading | <= 3 sec | 512 x 512 x 300 volume |
-| Volume Rendering | >= 30 FPS | Interactive rotation/zoom |
-| MPR Slice Switch | <= 100 ms | Mouse wheel scroll |
+| CT Series Loading | <= 3 sec | `512 x 512 x 300` volume |
+| Volume Rendering | >= 30 FPS | Interactive rotation/zoom via offscreen WebSocket v2 |
+| MPR Slice Switch | <= 100 ms | Interactive slice navigation |
 | Memory Usage | <= 2 GB | Single 1 GB volume loaded |
-| Application Startup | <= 5 sec | Cold start |
+| Server Startup | <= 5 sec | Headless server cold start |
 
 ---
 
 ## Test Infrastructure
 
-**3071+ tests** across unit, integration, and benchmark categories.
-
-| Category | Count | Examples |
-|----------|-------|---------|
-| Unit | 80+ executables | Each service module has dedicated tests |
-| Integration | 4 executables | Flow pipeline, cardiac pipeline, series loading |
-| Benchmark | 2 executables | Performance and rendering benchmarks |
-
-All tests use Google Test with `gtest_discover_tests` for CTest integration.
-
----
-
-**Date**: 2026-02-23
-**Version**: 0.7.0-pre
+| Category | Scope | Examples |
+|----------|-------|----------|
+| Unit Tests | `106` test source files (`tests/unit/`) | Render session, WebSocket streamer, segmentation, PACS, flow, cardiac, enhanced DICOM |
+| Integration Tests | `7` test source files (`tests/integration/`) | Flow pipeline, cardiac pipeline, series loading, slice ordering, Redis, PostgreSQL, WebSocket multiplex |
+| Fuzz Targets | `3` libFuzzer harnesses (`fuzz/`) | ZIP archive, NRRD serializer, Enhanced DICOM parser |
+| Benchmarks | `benchmarks/` | Series loading, rendering throughput, and WS frame latency benchmarks |

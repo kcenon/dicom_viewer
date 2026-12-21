@@ -1,3 +1,13 @@
+---
+doc_id: "DCV-ARCH-004"
+doc_title: "원격 시각화 아키텍처"
+doc_version: "0.3.0"
+doc_date: "2026-12-21"
+doc_status: "Released"
+project: "dicom_viewer"
+category: "ARCH"
+---
+
 # 원격 시각화 아키텍처
 
 > **최종 업데이트**: 2025-12-31
@@ -1615,10 +1625,10 @@ spec:
 
 ### 기술
 - [VTK 오프스크린 렌더링](https://vtk.org/doc/nightly/html/classvtkRenderWindow.html)
-- [WebSocket++](https://github.com/zaphoyd/websocketpp)
+- [Crow C++ 프레임워크](https://crowcpp.org/) (`src/services/render/websocket_frame_streamer.cpp`에서 standalone Asio `asio-1-30-2`와 함께 사용)
 - [NVENC 비디오 인코딩](https://developer.nvidia.com/nvidia-video-codec-sdk)
 
 ---
 
-*이전 문서: [06-gui-framework-comparison.kr.md](06-gui-framework-comparison.kr.md) - GUI 프레임워크 비교*
+*이전 문서: [05-pacs-integration.kr.md](05-pacs-integration.kr.md) - pacs_system 연동 가이드 ([보관된 GUI 비교 문서](../archive/06-gui-framework-comparison.kr.md))*
 *인덱스로 돌아가기: [README.kr.md](README.kr.md) - 문서 인덱스*

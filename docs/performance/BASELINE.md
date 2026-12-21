@@ -10,6 +10,8 @@ category: "PERF"
 
 # DICOM Viewer Performance Baseline and Optimization Report
 
+> **Language:** **English** | [한국어](BASELINE.kr.md)
+
 ## 1. Environment and Methodology
 
 - **CI Runner**: GitHub Actions `macos-15` (Release build, AppleClang, C++23)

@@ -1,9 +1,11 @@
 ---
-doc_id: DV-CHK-81001
-doc_version: 0.1.0
-doc_date: 2026-10-03
-doc_status: Draft
-product: dicom_viewer
+doc_id: "DCV-SECU-003"
+doc_title: "IEC 81001-5-1 Cybersecurity Lifecycle Checklist"
+doc_version: "0.3.0"
+doc_date: "2026-10-03"
+doc_status: "Draft"
+project: "dicom_viewer"
+category: "SECU"
 ---
 
 # IEC 81001-5-1 cybersecurity lifecycle checklist

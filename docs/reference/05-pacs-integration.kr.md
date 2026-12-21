@@ -1,16 +1,26 @@
+---
+doc_id: "DCV-INTR-003"
+doc_title: "pacs_system 연동 가이드"
+doc_version: "0.3.0"
+doc_date: "2026-12-21"
+doc_status: "Released"
+project: "dicom_viewer"
+category: "INTR"
+---
+
 # pacs_system 연동 가이드
 
 > **아키텍처 변경 안내 (PR #542):** `dicom_viewer`는 초기 기획된 Qt6 데스크톱 UI에서 **헤드리스 C++ 렌더링 서버**(`server/`, Crow REST + WebSocket)와 **React 18 / TypeScript / Vite 웹 클라이언트**(`client/`) 구조로 전환되었습니다. Qt6는 더 이상 빌드 의존성이 아니며, 아래 문서의 Qt6 서술은 과거 참고 자료로 보존됩니다. 현행 구조는 [docs/ARCHITECTURE.kr.md](../ARCHITECTURE.kr.md)를 참조하세요.
 
 > **Last Updated**: 2025-12-31
-> **pacs_system Location**: `/Users/dongcheolshin/Sources/pacs_system`
-> **Version**: Tier 5 (kcenon ecosystem)
+> **pacs_system 위치**: 상위 디렉터리 `../pacs_system` (`https://github.com/kcenon/pacs_system`)
+> **버전**: Tier 5 (kcenon ecosystem)
 
 ## 1. 개요
 
 ### 1.1 pacs_system 아키텍처
 
-`pacs_system`은 kcenon 에코시스템의 DICOM 처리 모듈로, 외부 DICOM 라이브러리(DCMTK, GDCM 등) 없이 순수 C++20으로 구현된 완전한 PACS 솔루션입니다.
+`pacs_system`은 kcenon 에코시스템의 DICOM 처리 모듈로, 외부 DICOM 라이브러리(DCMTK, GDCM 등) 없이 순수 C++20으로 구현된 완전한 PACS 솔루션이며 `dicom_viewer`(C++23)의 필수 의존성입니다.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
@@ -794,57 +804,29 @@ std::vector<std::byte> decompressPixelData(
 
 ```cmake
 cmake_minimum_required(VERSION 3.20)
-project(dicom_viewer)
+project(dicom_viewer VERSION 0.3.0 LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# pacs_system 찾기
-find_package(pacs_system REQUIRED COMPONENTS
-    pacs_core
-    pacs_encoding
-    pacs_network
-    pacs_services
-)
+# pacs_system 정적 라이브러리 (루트 CMakeLists.txt 참조)
+find_library(PACS_CORE_LIB pacs_core HINTS ${PACS_SYSTEM_LIB_DIR})
+find_library(PACS_NETWORK_LIB pacs_network HINTS ${PACS_SYSTEM_LIB_DIR})
+find_library(PACS_SERVICES_LIB pacs_services HINTS ${PACS_SYSTEM_LIB_DIR})
 
-# ITK 찾기
-find_package(ITK REQUIRED COMPONENTS
-    ITKCommon
-    ITKIOImageBase
-    ITKVtkGlue
-)
-include(${ITK_USE_FILE})
+# ITK 및 VTK 찾기
+find_package(ITK REQUIRED COMPONENTS ITKCommon ITKIOImageBase ITKIOGDCM ITKVtkGlue)
+find_package(VTK REQUIRED COMPONENTS CommonCore CommonDataModel IOImage RenderingCore RenderingOpenGL2 RenderingVolumeOpenGL2)
 
-# VTK 찾기
-find_package(VTK REQUIRED COMPONENTS
-    CommonCore
-    CommonDataModel
-    IOImage
-    RenderingCore
-    RenderingOpenGL2
-    RenderingVolumeOpenGL2
-    InteractionStyle
-    GUISupportQt
-)
-
-# Qt 찾기
-find_package(Qt6 REQUIRED COMPONENTS Widgets OpenGLWidgets)
-
-add_executable(dicom_viewer
-    src/main.cpp
-    src/PACSToViewerAdapter.cpp
-    src/MainWindow.cpp
-    src/VolumeRenderer.cpp
-)
+add_executable(dicom_viewer server/src/main.cpp)
 
 target_link_libraries(dicom_viewer PRIVATE
-    pacs::pacs_core
-    pacs::pacs_encoding
-    pacs::pacs_services
+    render_service
+    pacs_service
+    store_service
+    config_service
     ${ITK_LIBRARIES}
     ${VTK_LIBRARIES}
-    Qt6::Widgets
-    Qt6::OpenGLWidgets
 )
 
 vtk_module_autoinit(
@@ -855,40 +837,36 @@ vtk_module_autoinit(
 
 ---
 
-## 8. 통합 Viewer 구조 예시
+## 8. 통합 헤드리스 서버 및 서비스 구조
 
 ```
 dicom_viewer/
 ├── CMakeLists.txt
-├── src/
-│   ├── main.cpp
-│   ├── core/
-│   │   ├── PACSToViewerAdapter.hpp
-│   │   ├── PACSToViewerAdapter.cpp
-│   │   ├── ImagePipeline.hpp
-│   │   └── ImagePipeline.cpp
-│   ├── processing/
-│   │   ├── Preprocessor.hpp         # ITK 전처리
-│   │   ├── Segmentor.hpp            # ITK 분할
-│   │   └── SurfaceExtractor.hpp     # VTK 표면 추출
-│   ├── visualization/
-│   │   ├── VolumeRenderer.hpp       # VTK 볼륨 렌더링
-│   │   ├── SliceViewer.hpp          # VTK MPR
-│   │   └── SurfaceRenderer.hpp      # VTK 표면 렌더링
-│   ├── network/
-│   │   ├── QueryClient.hpp          # pacs_system C-FIND
-│   │   ├── RetrieveClient.hpp       # pacs_system C-MOVE
-│   │   └── StorageServer.hpp        # pacs_system C-STORE SCP
-│   └── ui/
-│       ├── MainWindow.hpp
-│       ├── MainWindow.cpp
-│       └── *.ui
 ├── include/
-│   └── dicom_viewer/
-│       └── *.hpp
-└── docs/
-    └── reference/
-        └── *.md
+│   ├── core/
+│   │   ├── dicom_loader.hpp
+│   │   ├── series_builder.hpp
+│   │   ├── image_converter.hpp
+│   │   └── hounsfield_converter.hpp
+│   └── services/
+│       ├── dicom_echo_scu.hpp         # pacs_system C-ECHO
+│       ├── dicom_find_scu.hpp         # pacs_system C-FIND
+│       ├── dicom_move_scu.hpp         # pacs_system C-MOVE
+│       ├── dicom_store_scp.hpp        # pacs_system C-STORE SCP
+│       ├── pacs_config_manager.hpp    # nlohmann::json 영속화
+│       ├── dicomweb_service.hpp       # WADO-RS / QIDO-RS / STOW-RS
+│       ├── query_cache_manager.hpp
+│       ├── storage_commitment_service.hpp
+│       └── audit_service.hpp
+├── src/
+│   ├── core/                          # 코어 구현
+│   └── services/pacs/                 # PACS 서비스 구현 (9 .cpp 파일)
+├── server/
+│   ├── CMakeLists.txt
+│   └── src/
+│       ├── main.cpp                   # 헤드리스 서버 진입점
+│       └── api/                       # Crow REST 라우트 (pacs_routes.cpp, ...)
+└── client/                            # React 18 + TypeScript + Vite 웹 프론트엔드
 ```
 
 ---
@@ -896,13 +874,13 @@ dicom_viewer/
 ## 9. 참고 자료
 
 ### pacs_system 문서
-- `/Users/dongcheolshin/Sources/pacs_system/docs/ARCHITECTURE.md`
-- `/Users/dongcheolshin/Sources/pacs_system/docs/API_REFERENCE.md`
+- [pacs_system 아키텍처](https://github.com/kcenon/pacs_system/blob/main/docs/ARCHITECTURE.md)
+- [pacs_system API 레퍼런스](https://github.com/kcenon/pacs_system/blob/main/docs/API_REFERENCE.md)
 
 ### 예제 코드
-- `/Users/dongcheolshin/Sources/pacs_system/examples/dcm_dump/` - DICOM 파일 덤프
-- `/Users/dongcheolshin/Sources/pacs_system/examples/dcm_info/` - DICOM 정보 추출
-- `/Users/dongcheolshin/Sources/pacs_system/examples/store_scp/` - Storage SCP 예제
+- `../pacs_system/examples/dcm_dump/` - DICOM 파일 덤프
+- `../pacs_system/examples/dcm_info/` - DICOM 정보 추출
+- `../pacs_system/examples/store_scp/` - Storage SCP 예제
 
 ---
 

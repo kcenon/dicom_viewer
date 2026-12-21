@@ -1,9 +1,11 @@
 ---
-doc_id: DV-CHK-62366
-doc_version: 0.1.0
-doc_date: 2026-10-03
-doc_status: Draft
-product: dicom_viewer
+doc_id: "DCV-QUAL-002"
+doc_title: "IEC 62366-1 Usability Engineering Checklist"
+doc_version: "0.3.0"
+doc_date: "2026-10-03"
+doc_status: "Draft"
+project: "dicom_viewer"
+category: "QUAL"
 ---
 
 # IEC 62366-1 usability engineering checklist

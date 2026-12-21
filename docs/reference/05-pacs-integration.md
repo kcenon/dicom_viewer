@@ -1,16 +1,26 @@
+---
+doc_id: "DCV-INTR-002"
+doc_title: "pacs_system Integration Guide"
+doc_version: "0.3.0"
+doc_date: "2026-12-21"
+doc_status: "Released"
+project: "dicom_viewer"
+category: "INTR"
+---
+
 # pacs_system Integration Guide
 
 > **Architecture Update Notice (PR #542):** `dicom_viewer` migrated from the originally planned Qt6 desktop UI to a **Headless C++ Rendering Server** (`server/`, Crow REST + WebSocket) paired with a **React 18 / TypeScript / Vite Web Client** (`client/`). Qt6 is no longer a dependency; Qt6 sections below are retained for historical reference. See [docs/ARCHITECTURE.md](../ARCHITECTURE.md) for the current architecture.
 
 > **Last Updated**: 2025-12-31
-> **pacs_system Location**: `/Users/dongcheolshin/Sources/pacs_system`
+> **pacs_system Location**: Sibling directory `../pacs_system` (`https://github.com/kcenon/pacs_system`)
 > **Version**: Tier 5 (kcenon ecosystem)
 
 ## 1. Overview
 
 ### 1.1 pacs_system Architecture
 
-`pacs_system` is the DICOM processing module of the kcenon ecosystem, a complete PACS solution implemented in pure C++20 without external DICOM libraries (DCMTK, GDCM, etc.).
+`pacs_system` is the DICOM processing module of the kcenon ecosystem, a complete PACS solution implemented in pure C++20 without external DICOM libraries (DCMTK, GDCM, etc.) and consumed by `dicom_viewer` (C++23).
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
@@ -794,57 +804,29 @@ std::vector<std::byte> decompressPixelData(
 
 ```cmake
 cmake_minimum_required(VERSION 3.20)
-project(dicom_viewer)
+project(dicom_viewer VERSION 0.3.0 LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Find pacs_system
-find_package(pacs_system REQUIRED COMPONENTS
-    pacs_core
-    pacs_encoding
-    pacs_network
-    pacs_services
-)
+# pacs_system imported static libraries (see root CMakeLists.txt)
+find_library(PACS_CORE_LIB pacs_core HINTS ${PACS_SYSTEM_LIB_DIR})
+find_library(PACS_NETWORK_LIB pacs_network HINTS ${PACS_SYSTEM_LIB_DIR})
+find_library(PACS_SERVICES_LIB pacs_services HINTS ${PACS_SYSTEM_LIB_DIR})
 
-# Find ITK
-find_package(ITK REQUIRED COMPONENTS
-    ITKCommon
-    ITKIOImageBase
-    ITKVtkGlue
-)
-include(${ITK_USE_FILE})
+# Find ITK & VTK
+find_package(ITK REQUIRED COMPONENTS ITKCommon ITKIOImageBase ITKIOGDCM ITKVtkGlue)
+find_package(VTK REQUIRED COMPONENTS CommonCore CommonDataModel IOImage RenderingCore RenderingOpenGL2 RenderingVolumeOpenGL2)
 
-# Find VTK
-find_package(VTK REQUIRED COMPONENTS
-    CommonCore
-    CommonDataModel
-    IOImage
-    RenderingCore
-    RenderingOpenGL2
-    RenderingVolumeOpenGL2
-    InteractionStyle
-    GUISupportQt
-)
-
-# Find Qt
-find_package(Qt6 REQUIRED COMPONENTS Widgets OpenGLWidgets)
-
-add_executable(dicom_viewer
-    src/main.cpp
-    src/PACSToViewerAdapter.cpp
-    src/MainWindow.cpp
-    src/VolumeRenderer.cpp
-)
+add_executable(dicom_viewer server/src/main.cpp)
 
 target_link_libraries(dicom_viewer PRIVATE
-    pacs::pacs_core
-    pacs::pacs_encoding
-    pacs::pacs_services
+    render_service
+    pacs_service
+    store_service
+    config_service
     ${ITK_LIBRARIES}
     ${VTK_LIBRARIES}
-    Qt6::Widgets
-    Qt6::OpenGLWidgets
 )
 
 vtk_module_autoinit(
@@ -855,40 +837,36 @@ vtk_module_autoinit(
 
 ---
 
-## 8. Integrated Viewer Structure Example
+## 8. Integrated Headless Server & Service Layout
 
 ```
 dicom_viewer/
 ├── CMakeLists.txt
-├── src/
-│   ├── main.cpp
-│   ├── core/
-│   │   ├── PACSToViewerAdapter.hpp
-│   │   ├── PACSToViewerAdapter.cpp
-│   │   ├── ImagePipeline.hpp
-│   │   └── ImagePipeline.cpp
-│   ├── processing/
-│   │   ├── Preprocessor.hpp         # ITK preprocessing
-│   │   ├── Segmentor.hpp            # ITK segmentation
-│   │   └── SurfaceExtractor.hpp     # VTK surface extraction
-│   ├── visualization/
-│   │   ├── VolumeRenderer.hpp       # VTK volume rendering
-│   │   ├── SliceViewer.hpp          # VTK MPR
-│   │   └── SurfaceRenderer.hpp      # VTK surface rendering
-│   ├── network/
-│   │   ├── QueryClient.hpp          # pacs_system C-FIND
-│   │   ├── RetrieveClient.hpp       # pacs_system C-MOVE
-│   │   └── StorageServer.hpp        # pacs_system C-STORE SCP
-│   └── ui/
-│       ├── MainWindow.hpp
-│       ├── MainWindow.cpp
-│       └── *.ui
 ├── include/
-│   └── dicom_viewer/
-│       └── *.hpp
-└── docs/
-    └── reference/
-        └── *.md
+│   ├── core/
+│   │   ├── dicom_loader.hpp
+│   │   ├── series_builder.hpp
+│   │   ├── image_converter.hpp
+│   │   └── hounsfield_converter.hpp
+│   └── services/
+│       ├── dicom_echo_scu.hpp         # pacs_system C-ECHO
+│       ├── dicom_find_scu.hpp         # pacs_system C-FIND
+│       ├── dicom_move_scu.hpp         # pacs_system C-MOVE
+│       ├── dicom_store_scp.hpp        # pacs_system C-STORE SCP
+│       ├── pacs_config_manager.hpp    # nlohmann::json persistence
+│       ├── dicomweb_service.hpp       # WADO-RS / QIDO-RS / STOW-RS
+│       ├── query_cache_manager.hpp
+│       ├── storage_commitment_service.hpp
+│       └── audit_service.hpp
+├── src/
+│   ├── core/                          # Core implementation
+│   └── services/pacs/                 # PACS service implementation (9 .cpp files)
+├── server/
+│   ├── CMakeLists.txt
+│   └── src/
+│       ├── main.cpp                   # Headless server entry point
+│       └── api/                       # Crow REST routes (pacs_routes.cpp, ...)
+└── client/                            # React 18 + TypeScript + Vite web frontend
 ```
 
 ---
@@ -896,13 +874,13 @@ dicom_viewer/
 ## 9. References
 
 ### pacs_system Documentation
-- `/Users/dongcheolshin/Sources/pacs_system/docs/ARCHITECTURE.md`
-- `/Users/dongcheolshin/Sources/pacs_system/docs/API_REFERENCE.md`
+- [pacs_system Architecture](https://github.com/kcenon/pacs_system/blob/main/docs/ARCHITECTURE.md)
+- [pacs_system API Reference](https://github.com/kcenon/pacs_system/blob/main/docs/API_REFERENCE.md)
 
 ### Example Code
-- `/Users/dongcheolshin/Sources/pacs_system/examples/dcm_dump/` - DICOM file dump
-- `/Users/dongcheolshin/Sources/pacs_system/examples/dcm_info/` - DICOM info extraction
-- `/Users/dongcheolshin/Sources/pacs_system/examples/store_scp/` - Storage SCP example
+- `../pacs_system/examples/dcm_dump/` - DICOM file dump
+- `../pacs_system/examples/dcm_info/` - DICOM info extraction
+- `../pacs_system/examples/store_scp/` - Storage SCP example
 
 ---
 

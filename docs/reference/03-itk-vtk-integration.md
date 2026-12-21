@@ -1,3 +1,13 @@
+---
+doc_id: "DCV-GUID-009"
+doc_title: "ITK-VTK Integration Guide"
+doc_version: "0.3.0"
+doc_date: "2026-12-21"
+doc_status: "Released"
+project: "dicom_viewer"
+category: "INTR"
+---
+
 # ITK-VTK Integration Guide
 
 > **Last Updated**: 2025-12-31
@@ -34,7 +44,7 @@ ITK and VTK each have unique strengths and are used complementarily in medical i
 │   │  • Volume rendering               │                        │
 │   │  • Surface rendering              │                        │
 │   │  • Interactive widgets            │                        │
-│   │  • GUI integration (Qt)           │                        │
+│   │  • Offscreen Rendering (VTK 9.3+) │                        │
 │   │                                   │                        │
 │   │         vtkImageData              │                        │
 │   └─────────────── VTK ───────────────┘                        │
@@ -53,7 +63,7 @@ ITK and VTK each have unique strengths and are used complementarily in medical i
 | **3D Rendering** | ❌ None | ✅ Full support |
 | **Volume Rendering** | ❌ None | ✅ GPU accelerated |
 | **Interaction** | ❌ None | ✅ Widget library |
-| **GUI Integration** | ❌ None | ✅ Qt/Tk |
+| **Offscreen / Web Integration** | ❌ None | ✅ Metal/EGL/OSMesa |
 
 ---
 

@@ -1,3 +1,13 @@
+---
+doc_id: "DCV-GUID-010"
+doc_title: "ITK-VTK 통합 가이드"
+doc_version: "0.3.0"
+doc_date: "2026-12-21"
+doc_status: "Released"
+project: "dicom_viewer"
+category: "INTR"
+---
+
 # ITK-VTK 통합 가이드
 
 > **Last Updated**: 2025-12-31
@@ -33,7 +43,7 @@ ITK와 VTK는 각각 고유한 강점을 가지며, 의료 영상 처리에서 �
 │   │  • 볼륨 렌더링                    │                        │
 │   │  • 표면 렌더링                    │                        │
 │   │  • 상호작용 위젯                  │                        │
-│   │  • GUI 통합 (Qt)                  │                        │
+│   │  • 오프스크린 렌더링 (VTK 9.3+)   │                        │
 │   │                                   │                        │
 │   │         vtkImageData              │                        │
 │   └─────────────── VTK ───────────────┘                        │
@@ -52,7 +62,7 @@ ITK와 VTK는 각각 고유한 강점을 가지며, 의료 영상 처리에서 �
 | **3D 렌더링** | ❌ 없음 | ✅ 완전 지원 |
 | **볼륨 렌더링** | ❌ 없음 | ✅ GPU 가속 |
 | **상호작용** | ❌ 없음 | ✅ 위젯 라이브러리 |
-| **GUI 통합** | ❌ 없음 | ✅ Qt/Tk |
+| **오프스크린 / 웹 통합** | ❌ 없음 | ✅ Metal/EGL/OSMesa |
 
 ---
 
