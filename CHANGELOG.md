@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2.0.0-beta.1] - 2026-12-26
+
+### Changed
+
+- Align `dicom_viewer` with the unified ecosystem `2.0.0` baseline: add root `VERSION` (`2.0.0-beta.1`) as SSOT read by `CMakeLists.txt`, migrate `vcpkg.json` to `version-semver` (`2.0.0-beta.1`) without stale `openssl` `3.4.1` override, update runtime version strings, `Doxyfile`, and documentation, and add `.github/workflows/release.yml` pinned to `common_system@ddd690782e53f5a30f47fb80aa7818c6630547cd`.
+
 ### Security
 
 - Harden ZIP and NRRD parsers: verify STORE CRC32, reject path traversal and duplicate central-directory entries, guard deflate expansion ratio and maximum file size, and add libFuzzer targets plus unit tests (#576, #577, #579).

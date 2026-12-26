@@ -1,7 +1,11 @@
 cmake_minimum_required(VERSION 3.20)
 
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" PROJECT_VERSION_RAW)
+string(STRIP "${PROJECT_VERSION_RAW}" PROJECT_VERSION_RAW)
+string(REGEX REPLACE "[-+].*$" "" PROJECT_VERSION_CORE "${PROJECT_VERSION_RAW}")
+
 project(dicom_viewer
-    VERSION 0.3.0
+    VERSION ${PROJECT_VERSION_CORE}
     DESCRIPTION "High-performance DICOM Viewer with 3D Volume Rendering"
     LANGUAGES CXX
 )
