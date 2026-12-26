@@ -354,7 +354,7 @@ public:
         file << "      <Row><Cell><Data ss:Type=\"String\">Export Date</Data></Cell>";
         file << "<Cell><Data ss:Type=\"String\">" << currentDateTimeString(options.dateFormat) << "</Data></Cell></Row>\n";
         file << "      <Row><Cell><Data ss:Type=\"String\">Software</Data></Cell>";
-        file << "<Cell><Data ss:Type=\"String\">DICOM Viewer v0.3.0</Data></Cell></Row>\n";
+        file << "<Cell><Data ss:Type=\"String\">DICOM Viewer v2.0.0-beta.1</Data></Cell></Row>\n";
         file << "      <Row><Cell><Data ss:Type=\"String\">Format</Data></Cell>";
         file << "<Cell><Data ss:Type=\"String\">SpreadsheetML</Data></Cell></Row>\n";
         file << "    </Table>\n";

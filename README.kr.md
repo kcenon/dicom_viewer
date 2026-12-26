@@ -1,6 +1,6 @@
 # DICOM Viewer
 
-**Status: active** | **Source version:** 0.3.0 (no tagged release published yet)
+**Status: active** | **Source version:** 2.0.0-beta.1 (no tagged release published yet)
 
 > 헤드리스 C++23 CT/MRI 3D 렌더링 서버 & React 웹 클라이언트 ([BSD-3-Clause](LICENSE))
 

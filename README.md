@@ -1,6 +1,6 @@
 # DICOM Viewer
 
-**Status: active** | **Source version:** 0.3.0 (no tagged release published yet)
+**Status: active** | **Source version:** 2.0.0-beta.1 (no tagged release published yet)
 
 > Headless C++23 CT/MRI 3D Rendering Server & React Web Client ([BSD-3-Clause](LICENSE))
 
