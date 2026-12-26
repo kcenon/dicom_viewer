@@ -1,7 +1,7 @@
 {
     "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
     "name": "dicom-viewer",
-    "version": "0.3.0",
+    "version-semver": "2.0.0-beta.1",
     "description": "High-performance DICOM Viewer with 3D Volume Rendering",
     "homepage": "https://github.com/kcenon/dicom_viewer",
     "license": "BSD-3-Clause",
@@ -19,7 +19,6 @@
         { "name": "gtest", "version": "1.17.0" },
         { "name": "benchmark", "version": "1.9.5" },
         { "name": "spdlog", "version": "1.15.3" },
-        { "name": "openssl", "version": "3.4.1" },
         { "name": "hiredis", "version": "1.2.0" }
     ]
 }

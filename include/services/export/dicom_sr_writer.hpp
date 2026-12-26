@@ -345,7 +345,7 @@ struct SRWriterOptions {
     std::string manufacturer = "DICOM Viewer";
 
     /// Software version
-    std::string softwareVersion = "0.3.0";
+    std::string softwareVersion = "2.0.0-beta.1";
 };
 
 /**

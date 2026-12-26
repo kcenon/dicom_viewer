@@ -103,7 +103,7 @@ struct ApiServerConfig {
     std::string corsOrigin = "*";
 
     /// Server version string included in responses
-    std::string serverVersion = "0.3.0";
+    std::string serverVersion = "2.0.0-beta.1";
 
     /// WebSocket server base URL for session wsUrl construction
     /// e.g., "ws://localhost:8081"

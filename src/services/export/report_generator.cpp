@@ -521,7 +521,7 @@ public:
         if (options.includeTimestamp) {
             html << "<div class='timestamp'>Generated: " << currentDateTimeString() << "</div>";
         }
-        html << "<div class='software'>DICOM Viewer v0.3.0</div>";
+        html << "<div class='software'>DICOM Viewer v2.0.0-beta.1</div>";
         if (!options.author.empty()) {
             html << "<div class='author'>Author: " << escapeHtml(options.author) << "</div>";
         }
