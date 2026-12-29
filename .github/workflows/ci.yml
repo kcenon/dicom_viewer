@@ -103,6 +103,7 @@ jobs:
             -G Ninja \
             -DCMAKE_BUILD_TYPE=$BUILD_TYPE \
             -DCMAKE_PROJECT_INCLUDE="$RUNNER_TEMP/enable_c.cmake" \
+            -DCMAKE_CXX_FLAGS="-include filesystem -include fstream -include algorithm -include cmath -include iomanip" \
             -DBUILD_TESTS=ON
 
       - name: Build
