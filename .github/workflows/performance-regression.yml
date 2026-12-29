@@ -20,33 +20,21 @@ jobs:
   performance-regression:
     uses: kcenon/common_system/.github/workflows/reusable-perf-regression.yml@main
     with:
-      runner: 'macos-15'
-      apt-packages: ''
+      runner: 'ubuntu-24.04'
+      apt-packages: 'cmake ninja-build lld build-essential pkg-config libvtk9-dev libinsighttoolkit5-dev libgdcm-dev libgdcm-tools libopenmpi-dev libfftw3-dev libspdlog-dev libfmt-dev nlohmann-json3-dev libssl-dev zlib1g-dev libgtest-dev libgmock-dev libexpat1-dev libsqlite3-dev libicu-dev libjpeg-turbo8-dev libopenjp2-7-dev libcurl4-openssl-dev xvfb'
       repetitions: 3
       threshold-pct: 15
       timeout-minutes: 60
       comment-title: 'dicom_viewer Performance A/B Report'
       setup-cmd: |
-        brew install itk fftw spdlog fmt nlohmann-json googletest expat qtwebsockets openssl@3 utf8cpp
-        if brew list --versions openssl@4 > /dev/null; then
-          brew unlink openssl@4
-        fi
-        brew link --force --overwrite openssl@3
-        CURRENT_SDK=$(xcrun --show-sdk-path)
-        for sdk in /Library/Developer/CommandLineTools/SDKs/MacOSX*.sdk; do
-          if [ -d "$sdk" ] && [ "$sdk" != "$CURRENT_SDK" ]; then
-            sudo rm -rf "$sdk"
-            sudo ln -s "$CURRENT_SDK" "$sdk"
-          fi
-        done
         cd "$WORKSPACE_ROOT"
         for dep in common_system container_system thread_system logger_system network_system pacs_system; do
           [ -d "$dep" ] || git clone --depth 1 "https://github.com/kcenon/${dep}.git"
         done
         cmake -S "$WORKSPACE_ROOT/pacs_system" \
           -B "$WORKSPACE_ROOT/pacs_system/build" \
+          -G Ninja \
           -DCMAKE_BUILD_TYPE=Release \
-          -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)" \
           -DPACS_BUILD_TESTS=OFF \
           -DPACS_BUILD_EXAMPLES=OFF \
           -DPACS_BUILD_BENCHMARKS=OFF \
@@ -54,19 +42,22 @@ jobs:
           -DPACS_WARNINGS_AS_ERRORS=OFF \
           -DKCENON_NETWORK_ENABLE_TLS=OFF \
           -DKCENON_NETWORK_STRICT_DEPS=OFF
-        cmake --build "$WORKSPACE_ROOT/pacs_system/build" --config Release -j "$(sysctl -n hw.ncpu)"
+        cmake --build "$WORKSPACE_ROOT/pacs_system/build" --config Release -j "$(nproc)"
       build-cmd: |
+        printf 'enable_language(C)\n' > "$RUNNER_TEMP/enable_c.cmake"
         cmake -B "$BUILD_DIR" \
+          -G Ninja \
           -DCMAKE_BUILD_TYPE=Release \
-          -DCMAKE_OSX_SYSROOT="$(xcrun --show-sdk-path)" \
-          -DCMAKE_PREFIX_PATH="/opt/homebrew;/opt/homebrew/opt/expat" \
-          -DCMAKE_FIND_FRAMEWORK=LAST \
+          -DCMAKE_PROJECT_INCLUDE="$RUNNER_TEMP/enable_c.cmake" \
+          -DCMAKE_CXX_FLAGS="-include filesystem -include fstream -include algorithm -include cmath -include iomanip" \
+          -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld" \
+          -DCMAKE_SHARED_LINKER_FLAGS="-fuse-ld=lld" \
           -DBUILD_TESTS=ON
-        cmake --build "$BUILD_DIR" --config Release -j "$(sysctl -n hw.ncpu)"
+        cmake --build "$BUILD_DIR" --config Release -j "$(nproc)"
       run-cmd: |
         JUNIT="$BUILD_DIR/benchmark-test-results.xml"
         rm -f "$JUNIT"
-        ctest --test-dir "$BUILD_DIR" --output-on-failure --timeout 120 \
+        xvfb-run -a ctest --test-dir "$BUILD_DIR" --output-on-failure --timeout 120 \
           -R "[Bb]enchmark" --output-junit "$JUNIT" -j 1 || true
         python3 - "$JUNIT" "$PERF_OUT" << 'PY'
         import json, sys, xml.etree.ElementTree as ET

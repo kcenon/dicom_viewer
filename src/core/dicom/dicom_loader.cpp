@@ -32,10 +32,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <format>
+#include <fstream>
 #include <map>
 #include <set>
 #include <sstream>
+#include <string_view>
 
 #include <kcenon/common/logging/log_macros.h>
 
@@ -49,6 +52,33 @@
 #include <itkMetaDataObject.h>
 
 namespace dicom_viewer::core {
+
+namespace {
+
+bool isTruncatedPart10Preamble(const std::filesystem::path& filePath)
+{
+    constexpr std::uintmax_t kDicomPreambleBytes = 128;
+    constexpr std::uintmax_t kDicomPreambleWithMagicBytes = 132;
+    constexpr std::uintmax_t kMinPart10WithTagHeaderBytes = 140;
+    std::error_code ec;
+    const auto fileSize = std::filesystem::file_size(filePath, ec);
+    if (ec) {
+        return false;
+    }
+    if (fileSize >= kDicomPreambleWithMagicBytes
+        && fileSize < kMinPart10WithTagHeaderBytes) {
+        std::ifstream ifs(filePath, std::ios::binary);
+        char magic[4] = {};
+        if (ifs.seekg(static_cast<std::streamoff>(kDicomPreambleBytes))
+            && ifs.read(magic, 4)
+            && std::string_view(magic, 4) == "DICM") {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
 
 class DicomLoader::Impl {
 public:
@@ -76,6 +106,14 @@ DicomLoader::loadFile(const std::filesystem::path& filePath)
         return std::unexpected(DicomErrorInfo{
             DicomError::FileNotFound,
             "File not found: " + filePath.string()
+        });
+    }
+
+    if (isTruncatedPart10Preamble(filePath)) {
+        LOG_ERROR(std::format("Truncated DICOM preamble: {}", filePath.string()));
+        return std::unexpected(DicomErrorInfo{
+            DicomError::InvalidDicomFormat,
+            "Truncated DICOM preamble: " + filePath.string()
         });
     }
 
@@ -184,6 +222,10 @@ SliceInfo extractSliceInfo(const std::filesystem::path& filePath)
 {
     SliceInfo info;
     info.filePath = filePath;
+
+    if (isTruncatedPart10Preamble(filePath)) {
+        return info;
+    }
 
     static const gdcm::Tag kInstanceNumberTag{0x0020, 0x0013};
     static const gdcm::Tag kImagePositionTag{0x0020, 0x0032};
@@ -490,6 +532,12 @@ double DicomLoader::calculateSlicePosition(const SliceInfo& slice,
 bool DicomLoader::isEnhancedDicom(const std::filesystem::path& filePath)
 {
     if (filePath.empty()) {
+        return false;
+    }
+
+    std::error_code ec;
+    if (!std::filesystem::exists(filePath, ec) || ec
+        || isTruncatedPart10Preamble(filePath)) {
         return false;
     }
 

@@ -87,6 +87,15 @@ find_package(ITK REQUIRED COMPONENTS
 # GDCM library for low-level DICOM parsing (Enhanced DICOM, raw tag access)
 find_package(GDCM REQUIRED)
 include(${GDCM_USE_FILE})
+if(NOT GDCM_LIBRARIES)
+    foreach(_gdcm_tgt gdcmMSFF gdcmDICT gdcmIOD gdcmDSED gdcmCommon)
+        if(TARGET ${_gdcm_tgt})
+            list(APPEND GDCM_LIBRARIES ${_gdcm_tgt})
+        elseif(TARGET GDCM::${_gdcm_tgt})
+            list(APPEND GDCM_LIBRARIES GDCM::${_gdcm_tgt})
+        endif()
+    endforeach()
+endif()
 
 # pacs_system for DICOM network operations (required)
 # DCMTK migration completed - now using pacs_system exclusively
@@ -359,6 +368,18 @@ if(EXISTS "${PACS_SYSTEM_ROOT}" AND EXISTS "${PACS_SYSTEM_BUILD_DIR}/lib")
                 IMPORTED_LOCATION "${PACS_CLIENT_LIB}"
                 INTERFACE_INCLUDE_DIRECTORIES "${PACS_INCLUDE_DIRS}"
             )
+            if(TARGET pacs::services)
+                set_property(TARGET pacs::client APPEND PROPERTY
+                    INTERFACE_LINK_LIBRARIES pacs::services)
+            endif()
+            if(TARGET pacs::storage)
+                set_property(TARGET pacs::client APPEND PROPERTY
+                    INTERFACE_LINK_LIBRARIES pacs::storage)
+            endif()
+            if(TARGET pacs::network)
+                set_property(TARGET pacs::client APPEND PROPERTY
+                    INTERFACE_LINK_LIBRARIES pacs::network)
+            endif()
             message(STATUS "  - pacs_client: ${PACS_CLIENT_LIB}")
         endif()
 
@@ -451,6 +472,20 @@ if(EXISTS "${PACS_SYSTEM_ROOT}" AND EXISTS "${PACS_SYSTEM_BUILD_DIR}/lib")
             set_target_properties(pacs::thread_base PROPERTIES
                 IMPORTED_LOCATION "${THREAD_BASE_LIB}"
             )
+            find_package(simdutf CONFIG QUIET)
+            if(TARGET simdutf::simdutf)
+                set_property(TARGET pacs::thread_base APPEND PROPERTY
+                    INTERFACE_LINK_LIBRARIES simdutf::simdutf)
+            else()
+                find_library(SIMDUTF_LIB simdutf HINTS
+                    ${PACS_SYSTEM_LIB_DIR}
+                    ${PACS_SYSTEM_BUILD_DIR}/_deps/simdutf-build/src
+                    ${PACS_SYSTEM_BUILD_DIR}/_deps/simdutf-build)
+                if(SIMDUTF_LIB)
+                    set_property(TARGET pacs::thread_base APPEND PROPERTY
+                        INTERFACE_LINK_LIBRARIES "${SIMDUTF_LIB}")
+                endif()
+            endif()
             message(STATUS "  - thread_base: ${THREAD_BASE_LIB}")
         endif()
 
@@ -468,7 +503,7 @@ if(EXISTS "${PACS_SYSTEM_ROOT}" AND EXISTS "${PACS_SYSTEM_BUILD_DIR}/lib")
         # Detect AddressSanitizer in pacs_system build and handle unresolved symbols
         if(EXISTS "${PACS_SYSTEM_BUILD_DIR}/CMakeCache.txt")
             file(READ "${PACS_SYSTEM_BUILD_DIR}/CMakeCache.txt" _pacs_cache_content)
-            if(_pacs_cache_content MATCHES "-fsanitize=address")
+            if(APPLE AND _pacs_cache_content MATCHES "CMAKE_CXX_FLAGS[^\n]*-fsanitize=address|PACS_ENABLE_ASAN:BOOL=ON")
                 set(PACS_SYSTEM_HAS_ASAN TRUE)
                 message(WARNING
                     "pacs_system (${PACS_SYSTEM_BUILD_DIR}) was built with AddressSanitizer.\n"
@@ -606,6 +641,7 @@ target_include_directories(dicom_viewer_core PUBLIC
 target_link_libraries(dicom_viewer_core PUBLIC
     ${ITK_LIBRARIES}
     ${VTK_LIBRARIES}
+    ${GDCM_LIBRARIES}
     ${FFTW3_LIBRARY}
     ${FFTW3_THREADS_LIBRARY}
     ZLIB::ZLIB
@@ -787,6 +823,9 @@ target_link_libraries(segmentation_service PUBLIC
     nlohmann_json::nlohmann_json
 )
 
+# render_service (mpr_renderer.cpp) uses MPRSegmentationRenderer from segmentation_service
+target_link_libraries(render_service PUBLIC segmentation_service)
+
 # Deployment configuration loader
 add_library(config_service STATIC
     src/services/config/deployment_config.cpp
@@ -866,67 +905,37 @@ target_include_directories(pacs_service PUBLIC
     ${PACS_SYSTEM_INCLUDE_DIR}
 )
 
-target_link_libraries(pacs_service PUBLIC
-    pacs::core
-    pacs::network
+# Link pacs_system modules in dependency order (dependents before providers)
+foreach(_pacs_mod
+    pacs::web
+    pacs::client
+    pacs::workflow
     pacs::services
+    pacs::storage
+    pacs::security
+    pacs::monitoring
+    pacs::network
+    pacs::encoding
+    pacs::core
+    pacs::integration
+    pacs::container_system
+    pacs::network_system
+    pacs::logger_system
+    pacs::thread_base
+    pacs::thread_core)
+    if(TARGET ${_pacs_mod})
+        target_link_libraries(pacs_service PUBLIC ${_pacs_mod})
+    endif()
+endforeach()
+
+target_link_libraries(pacs_service PUBLIC
     spdlog::spdlog
     fmt::fmt
+    nlohmann_json::nlohmann_json
 )
 
-target_link_libraries(pacs_service PUBLIC nlohmann_json::nlohmann_json)
-
-if(TARGET pacs::encoding)
-    target_link_libraries(pacs_service PUBLIC pacs::encoding)
-endif()
-
-if(TARGET pacs::integration)
-    target_link_libraries(pacs_service PUBLIC pacs::integration)
-endif()
-
-# Link pacs_system dependencies
-if(TARGET pacs::container_system)
-    target_link_libraries(pacs_service PUBLIC pacs::container_system)
-endif()
-
-if(TARGET pacs::network_system)
-    target_link_libraries(pacs_service PUBLIC pacs::network_system)
-endif()
-
-if(TARGET pacs::logger_system)
-    target_link_libraries(pacs_service PUBLIC pacs::logger_system)
-endif()
-
-if(TARGET pacs::thread_base)
-    target_link_libraries(pacs_service PUBLIC pacs::thread_base)
-endif()
-
-if(TARGET pacs::thread_core)
-    target_link_libraries(pacs_service PUBLIC pacs::thread_core)
-endif()
-
-# pacs_services depends on pacs_security (ATNA audit in storage_scp)
-if(TARGET pacs::security)
-    target_link_libraries(pacs_service PUBLIC pacs::security)
-endif()
-
-# pacs_web provides DICOMweb REST API (WADO-RS, STOW-RS, QIDO-RS)
-if(TARGET pacs::web)
-    target_link_libraries(pacs_service PUBLIC pacs::web)
-endif()
-
-# pacs_web transitive dependencies
-if(TARGET pacs::storage)
-    target_link_libraries(pacs_service PUBLIC pacs::storage)
-endif()
-
-if(TARGET pacs::client)
-    target_link_libraries(pacs_service PUBLIC pacs::client)
-endif()
-
-if(TARGET pacs::monitoring)
-    target_link_libraries(pacs_service PUBLIC pacs::monitoring)
-endif()
+# render_service (websocket_frame_streamer.cpp) uses AuditService from pacs_service
+target_link_libraries(render_service PUBLIC pacs_service)
 
 add_library(export_service STATIC
     src/services/export/report_generator.cpp
