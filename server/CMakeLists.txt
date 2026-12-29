@@ -35,6 +35,8 @@ endif()
 
 target_link_libraries(dicom_viewer PRIVATE
     render_service
+    segmentation_service
+    auth_service
     config_service
     store_service
     pacs_service
