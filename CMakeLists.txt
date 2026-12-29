@@ -87,6 +87,15 @@ find_package(ITK REQUIRED COMPONENTS
 # GDCM library for low-level DICOM parsing (Enhanced DICOM, raw tag access)
 find_package(GDCM REQUIRED)
 include(${GDCM_USE_FILE})
+if(NOT GDCM_LIBRARIES)
+    foreach(_gdcm_tgt gdcmMSFF gdcmDICT gdcmIOD gdcmDSED gdcmCommon)
+        if(TARGET ${_gdcm_tgt})
+            list(APPEND GDCM_LIBRARIES ${_gdcm_tgt})
+        elseif(TARGET GDCM::${_gdcm_tgt})
+            list(APPEND GDCM_LIBRARIES GDCM::${_gdcm_tgt})
+        endif()
+    endforeach()
+endif()
 
 # pacs_system for DICOM network operations (required)
 # DCMTK migration completed - now using pacs_system exclusively
@@ -632,6 +641,7 @@ target_include_directories(dicom_viewer_core PUBLIC
 target_link_libraries(dicom_viewer_core PUBLIC
     ${ITK_LIBRARIES}
     ${VTK_LIBRARIES}
+    ${GDCM_LIBRARIES}
     ${FFTW3_LIBRARY}
     ${FFTW3_THREADS_LIBRARY}
     ZLIB::ZLIB
