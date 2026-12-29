@@ -18,6 +18,7 @@ concurrency:
 env:
   BUILD_TYPE: Release
   DICOM_VIEWER_BENCHMARK_MULTIPLIER: "3.0"
+  LIBGL_ALWAYS_SOFTWARE: "1"
 
 jobs:
   # Primary Linux CI on ubuntu-24.04; macOS arm64 verification runs locally
@@ -42,6 +43,8 @@ jobs:
             libvtk9-dev \
             libinsighttoolkit5-dev \
             libgdcm-dev \
+            libgdcm-tools \
+            libopenmpi-dev \
             libfftw3-dev \
             libspdlog-dev \
             libfmt-dev \
@@ -95,9 +98,11 @@ jobs:
 
       - name: Configure
         run: |
+          printf 'enable_language(C)\n' > "$RUNNER_TEMP/enable_c.cmake"
           cmake -B build \
             -G Ninja \
             -DCMAKE_BUILD_TYPE=$BUILD_TYPE \
+            -DCMAKE_PROJECT_INCLUDE="$RUNNER_TEMP/enable_c.cmake" \
             -DBUILD_TESTS=ON
 
       - name: Build
