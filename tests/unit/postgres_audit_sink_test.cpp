@@ -30,6 +30,9 @@
 #include <gtest/gtest.h>
 
 #include <services/audit_service.hpp>
+#ifdef DICOM_VIEWER_HAS_LIBPQ
+#include <services/store/postgres_audit_sink.hpp>
+#endif
 
 #include <string>
 #include <vector>
@@ -147,7 +150,6 @@ TEST_F(AuditSinkContractTest, SpecialCharactersInDetails) {
 }
 
 #ifdef DICOM_VIEWER_HAS_LIBPQ
-#include <services/store/postgres_audit_sink.hpp>
 
 TEST(PostgresAuditSinkTest, FailsGracefullyWithBadConnection) {
     // Connect to non-existent server — should not throw
