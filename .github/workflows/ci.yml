@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
-    branches: [main]
+    branches: [main, develop]
 
 permissions:
   contents: read
@@ -20,51 +20,44 @@ env:
   DICOM_VIEWER_BENCHMARK_MULTIPLIER: "3.0"
 
 jobs:
+  # Primary Linux CI on ubuntu-24.04; macOS arm64 verification runs locally
+  # via local-macos.yml and scripts/ci/macos-arm64.yml.
   build-and-test:
-    name: Build & Test
-    runs-on: macos-15
+    name: Build & Test (ubuntu-24.04)
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
 
     steps:
-      # ---------------------------------------------------------------
-      # 1. Checkout
-      # ---------------------------------------------------------------
       - name: Checkout dicom_viewer
         uses: actions/checkout@v7
 
-      # ---------------------------------------------------------------
-      # 2. Install all dependencies via Homebrew (pre-built bottles)
-      # ---------------------------------------------------------------
-      - name: Install dependencies
+      - name: Install system dependencies (Ubuntu)
         run: |
-          brew install itk fftw spdlog fmt nlohmann-json googletest expat qtwebsockets openssl@3 utf8cpp
-          if brew list --versions openssl@4 > /dev/null; then
-            brew unlink openssl@4
-          fi
-          brew link --force --overwrite openssl@3
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            cmake \
+            ninja-build \
+            pkg-config \
+            libvtk9-dev \
+            libinsighttoolkit5-dev \
+            libgdcm-dev \
+            libfftw3-dev \
+            libspdlog-dev \
+            libfmt-dev \
+            nlohmann-json3-dev \
+            libssl-dev \
+            zlib1g-dev \
+            libgtest-dev \
+            libgmock-dev \
+            libexpat1-dev \
+            libsqlite3-dev \
+            libicu-dev \
+            libjpeg-turbo8-dev \
+            libopenjp2-7-dev \
+            libcurl4-openssl-dev \
+            xvfb
 
-      # ---------------------------------------------------------------
-      # 2b. Fix SDK paths (prevent SDK version mixing)
-      # ---------------------------------------------------------------
-      - name: Fix SDK paths
-        run: |
-          CURRENT_SDK=$(xcrun --show-sdk-path)
-          echo "Current SDK: $CURRENT_SDK"
-          # Homebrew bottles may reference old SDK include paths.
-          # Symlink any stale SDK to the current one to prevent
-          # C/C++ header conflicts (isnan macro vs std::isnan).
-          for sdk in /Library/Developer/CommandLineTools/SDKs/MacOSX*.sdk; do
-            if [ -d "$sdk" ] && [ "$sdk" != "$CURRENT_SDK" ]; then
-              echo "Redirecting $sdk -> $CURRENT_SDK"
-              sudo rm -rf "$sdk"
-              sudo ln -s "$CURRENT_SDK" "$sdk"
-            fi
-          done
-          ls -la /Library/Developer/CommandLineTools/SDKs/
-
-      # ---------------------------------------------------------------
-      # 3. Clone kcenon ecosystem (pacs_system + transitive deps)
-      # ---------------------------------------------------------------
       - name: Clone ecosystem dependencies
         run: |
           cd "$GITHUB_WORKSPACE/.."
@@ -75,9 +68,6 @@ jobs:
           git clone --depth 1 https://github.com/kcenon/network_system.git
           git clone --depth 1 https://github.com/kcenon/pacs_system.git
 
-      # ---------------------------------------------------------------
-      # 4. Build pacs_system (produces static libs in build/lib/)
-      # ---------------------------------------------------------------
       - name: Cache pacs_system build
         uses: actions/cache@v6
         with:
@@ -90,8 +80,8 @@ jobs:
         run: |
           cmake -S "$GITHUB_WORKSPACE/../pacs_system" \
                 -B "$GITHUB_WORKSPACE/../pacs_system/build" \
+                -G Ninja \
                 -DCMAKE_BUILD_TYPE=$BUILD_TYPE \
-                -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)" \
                 -DPACS_BUILD_TESTS=OFF \
                 -DPACS_BUILD_EXAMPLES=OFF \
                 -DPACS_BUILD_BENCHMARKS=OFF \
@@ -101,18 +91,13 @@ jobs:
                 -DKCENON_NETWORK_STRICT_DEPS=OFF
           cmake --build "$GITHUB_WORKSPACE/../pacs_system/build" \
                 --config $BUILD_TYPE \
-                -j $(sysctl -n hw.ncpu)
+                -j "$(nproc)"
 
-      # ---------------------------------------------------------------
-      # 5. Configure & build dicom_viewer
-      # ---------------------------------------------------------------
       - name: Configure
         run: |
           cmake -B build \
+            -G Ninja \
             -DCMAKE_BUILD_TYPE=$BUILD_TYPE \
-            -DCMAKE_OSX_SYSROOT=$(xcrun --show-sdk-path) \
-            -DCMAKE_PREFIX_PATH="/opt/homebrew;/opt/homebrew/opt/expat" \
-            -DCMAKE_FIND_FRAMEWORK=LAST \
             -DBUILD_TESTS=ON
 
       - name: Build
@@ -120,27 +105,24 @@ jobs:
         run: |
           cmake --build build \
             --config $BUILD_TYPE \
-            -j $(sysctl -n hw.ncpu)
+            -j "$(nproc)"
 
-      # ---------------------------------------------------------------
-      # 6. Run tests (categorized for clear failure reporting)
-      # ---------------------------------------------------------------
       - name: Run unit tests
         id: unit-tests
         if: always() && steps.build.outcome == 'success'
         working-directory: build
         run: |
-          ctest --output-on-failure --timeout 120 \
+          xvfb-run -a ctest --output-on-failure --timeout 120 \
             -E "[Ii]ntegration|[Bb]enchmark|[Cc]oncurrency" \
             --output-junit unit-test-results.xml \
-            -j $(sysctl -n hw.ncpu)
+            -j "$(nproc)"
 
       - name: Run concurrency tests
         id: concurrency-tests
         if: always() && steps.build.outcome == 'success'
         working-directory: build
         run: |
-          ctest --output-on-failure --timeout 120 \
+          xvfb-run -a ctest --output-on-failure --timeout 120 \
             -R "[Cc]oncurrency" \
             --output-junit concurrency-test-results.xml \
             -j 1
@@ -150,7 +132,7 @@ jobs:
         if: always() && steps.build.outcome == 'success'
         working-directory: build
         run: |
-          ctest --output-on-failure --timeout 120 \
+          xvfb-run -a ctest --output-on-failure --timeout 120 \
             -R "[Bb]enchmark" \
             --output-junit benchmark-test-results.xml \
             -j 1
@@ -160,16 +142,13 @@ jobs:
         if: always() && steps.build.outcome == 'success'
         working-directory: build
         run: |
-          ctest --output-on-failure --timeout 300 \
+          xvfb-run -a ctest --output-on-failure --timeout 300 \
             -R "[Ii]ntegration" \
             --output-junit integration-test-results.xml \
             -j 1
 
-      # ---------------------------------------------------------------
-      # 7. Test result reporting
-      # ---------------------------------------------------------------
       - name: Publish test results
-        uses: EnricoMi/publish-unit-test-result-action/macos@v2
+        uses: EnricoMi/publish-unit-test-result-action@v2
         if: always() && steps.build.outcome == 'success'
         with:
           files: build/*-test-results.xml
@@ -185,9 +164,6 @@ jobs:
           path: build/*-test-results.xml
           retention-days: 30
 
-      # ---------------------------------------------------------------
-      # 8. Test summary
-      # ---------------------------------------------------------------
       - name: Generate test summary
         if: always() && steps.build.outcome == 'success'
         run: |
@@ -195,7 +171,7 @@ jobs:
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "| Category | Status |" >> $GITHUB_STEP_SUMMARY
           echo "|----------|--------|" >> $GITHUB_STEP_SUMMARY
-          echo "| Unit Tests | ${{ steps.unit-tests.outcome == 'success' && '✅ Pass' || '❌ Fail' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Concurrency Tests | ${{ steps.concurrency-tests.outcome == 'success' && '✅ Pass' || '❌ Fail' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Benchmark Tests | ${{ steps.benchmark-tests.outcome == 'success' && '✅ Pass' || '❌ Fail' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Integration Tests | ${{ steps.integration-tests.outcome == 'success' && '✅ Pass' || '❌ Fail' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Unit Tests | ${{ steps.unit-tests.outcome == 'success' && 'Pass' || 'Fail' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Concurrency Tests | ${{ steps.concurrency-tests.outcome == 'success' && 'Pass' || 'Fail' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Benchmark Tests | ${{ steps.benchmark-tests.outcome == 'success' && 'Pass' || 'Fail' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Integration Tests | ${{ steps.integration-tests.outcome == 'success' && 'Pass' || 'Fail' }} |" >> $GITHUB_STEP_SUMMARY
