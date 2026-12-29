@@ -934,6 +934,9 @@ target_link_libraries(pacs_service PUBLIC
     nlohmann_json::nlohmann_json
 )
 
+# render_service (websocket_frame_streamer.cpp) uses AuditService from pacs_service
+target_link_libraries(render_service PUBLIC pacs_service)
+
 add_library(export_service STATIC
     src/services/export/report_generator.cpp
     src/services/export/data_exporter.cpp
