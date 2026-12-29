@@ -124,7 +124,7 @@ jobs:
           xvfb-run -a ctest --output-on-failure --timeout 120 \
             -E "[Ii]ntegration|[Bb]enchmark|[Cc]oncurrency" \
             --output-junit unit-test-results.xml \
-            -j "$(nproc)"
+            -j 1
 
       - name: Run concurrency tests
         id: concurrency-tests

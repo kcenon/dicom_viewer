@@ -32,10 +32,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <format>
+#include <fstream>
 #include <map>
 #include <set>
 #include <sstream>
+#include <string_view>
 
 #include <kcenon/common/logging/log_macros.h>
 
@@ -491,6 +494,25 @@ bool DicomLoader::isEnhancedDicom(const std::filesystem::path& filePath)
 {
     if (filePath.empty()) {
         return false;
+    }
+
+    constexpr std::uintmax_t kDicomPreambleBytes = 128;
+    constexpr std::uintmax_t kDicomPreambleWithMagicBytes = 132;
+    constexpr std::uintmax_t kMinPart10WithTagHeaderBytes = 140;
+    std::error_code ec;
+    const auto fileSize = std::filesystem::file_size(filePath, ec);
+    if (ec) {
+        return false;
+    }
+    if (fileSize >= kDicomPreambleWithMagicBytes
+        && fileSize < kMinPart10WithTagHeaderBytes) {
+        std::ifstream ifs(filePath, std::ios::binary);
+        char magic[4] = {};
+        if (ifs.seekg(static_cast<std::streamoff>(kDicomPreambleBytes))
+            && ifs.read(magic, 4)
+            && std::string_view(magic, 4) == "DICM") {
+            return false;
+        }
     }
 
     // Known Enhanced multi-frame SOP Class UIDs
