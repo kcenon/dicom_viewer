@@ -1,0 +1,66 @@
+# Reviewed shell steps for isolated local macOS arm64 verification.
+jobs:
+  regression:
+    steps:
+      - name: Record macOS arm64 toolchain metadata
+        run: |
+          set -euo pipefail
+          sw_vers
+          clang++ --version | head -n 1
+          cmake --version | head -n 1
+          ninja --version
+          node --version
+
+      - name: Build 6-repository macOS arm64 DICOM/PACS ecosystem stack
+        run: |
+          set -euo pipefail
+          parent="$(dirname "$GITHUB_WORKSPACE")"
+          for dep in common_system container_system thread_system logger_system network_system pacs_system; do
+            rm -rf "${parent}/${dep}"
+            git clone --depth 1 "https://github.com/kcenon/${dep}.git" "${parent}/${dep}"
+          done
+          icu_dir="$(ls -d /opt/homebrew/opt/icu4c* | tail -n 1)"
+          cmake -S "${parent}/pacs_system" \
+                -B "${parent}/pacs_system/build" \
+                -G Ninja \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_FIND_PACKAGE_TARGETS_GLOBAL=ON \
+                -DOPENSSL_ROOT_DIR="$OPENSSL_ROOT_DIR" \
+                -DOPENSSL_INCLUDE_DIR="$OPENSSL_ROOT_DIR/include" \
+                -DOPENSSL_CRYPTO_LIBRARY="$OPENSSL_ROOT_DIR/lib/libcrypto.dylib" \
+                -DOPENSSL_SSL_LIBRARY="$OPENSSL_ROOT_DIR/lib/libssl.dylib" \
+                -DICU_ROOT="$icu_dir" \
+                -DCMAKE_PREFIX_PATH="$OPENSSL_ROOT_DIR;$icu_dir;/opt/homebrew" \
+                -DCMAKE_CXX_FLAGS="-I$OPENSSL_ROOT_DIR/include" \
+                -DPACS_BUILD_TESTS=OFF \
+                -DPACS_BUILD_EXAMPLES=OFF \
+                -DPACS_BUILD_BENCHMARKS=OFF \
+                -DPACS_BUILD_SAMPLES=OFF \
+                -DPACS_WARNINGS_AS_ERRORS=OFF \
+                -DKCENON_NETWORK_ENABLE_TLS=OFF \
+                -DKCENON_NETWORK_STRICT_DEPS=OFF
+          cmake --build "${parent}/pacs_system/build" --config Release -j"$(sysctl -n hw.ncpu)"
+
+      - name: Verify web client TypeScript check and production bundle
+        run: |
+          set -euo pipefail
+          cd client
+          npm ci --cache "$RUNNER_TEMP/npm-cache"
+          npm run typecheck
+          npx vite build
+
+      - name: Build and test C++23 rendering server when ITK and GDCM are installed
+        run: |
+          set -euo pipefail
+          if [ -d /opt/homebrew/opt/itk ] && [ -d /opt/homebrew/opt/gdcm ]; then
+            cmake -S . -B build -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_OSX_SYSROOT="$(xcrun --show-sdk-path)" \
+              -DCMAKE_PREFIX_PATH="/opt/homebrew" \
+              -DCMAKE_FIND_FRAMEWORK=LAST \
+              -DBUILD_TESTS=ON
+            cmake --build build --config Release -j"$(sysctl -n hw.ncpu)"
+            ctest --test-dir build --output-on-failure --timeout 120 -E "[Ii]ntegration|[Bb]enchmark|[Cc]oncurrency" -j"$(sysctl -n hw.ncpu)"
+          else
+            echo "ITK/GDCM not preinstalled in this macOS guest; full C++23 server CTest runs on ubuntu-24.04 CI."
+          fi

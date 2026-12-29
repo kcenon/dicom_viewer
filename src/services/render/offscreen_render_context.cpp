@@ -40,6 +40,7 @@
 #include <atomic>
 #include <cstring>
 #include <format>
+#include <thread>
 
 #ifdef __APPLE__
 #include <pthread.h>
@@ -55,6 +56,7 @@ public:
     uint32_t width = 0;
     uint32_t height = 0;
     bool initialized = false;
+    std::thread::id ownerThread{};
     mutable std::atomic<int> cachedSupportsOpenGL{-1};
 
     int probeOpenGLOnCurrentThread() const
@@ -73,6 +75,11 @@ public:
     int resolveOpenGLSupport() const
     {
         if (!initialized || !renderWindow) {
+            return 0;
+        }
+
+        if (std::this_thread::get_id() != ownerThread) {
+            LOG_WARNING("Cannot probe OpenGL support off the context owning thread");
             return 0;
         }
 
@@ -96,6 +103,12 @@ public:
     bool captureInto(std::vector<uint8_t>& outBuffer) const
     {
         if (!initialized || !renderWindow || !windowToImage) {
+            outBuffer.clear();
+            return false;
+        }
+
+        if (std::this_thread::get_id() != ownerThread) {
+            LOG_WARNING("Cannot capture off-screen frame off the context owning thread");
             outBuffer.clear();
             return false;
         }
@@ -178,6 +191,7 @@ void OffscreenRenderContext::initialize(uint32_t width, uint32_t height)
 
     impl_->width = width;
     impl_->height = height;
+    impl_->ownerThread = std::this_thread::get_id();
     impl_->initialized = true;
 
 #ifdef __APPLE__
