@@ -11,7 +11,7 @@
 
 ## Overview
 
-**DICOM Viewer** is a medical image viewer for radiologists and medical imaging researchers supporting 3D volume rendering, Multi-Planar Reconstruction (MPR), segmentation, 4D Flow MRI, cardiac CT/MRI, and 2D viewing. It pairs a headless C++23 rendering server (`server/`, Crow `v1.3.5` REST + WebSocket v2 over standalone Asio `asio-1-30-2`) with a browser-based React `18.3.1` / TypeScript `5.5.3` / Vite `8.4.2` web client (`client/`).
+**DICOM Viewer** is a medical image viewer for radiologists and medical imaging researchers supporting 3D volume rendering, Multi-Planar Reconstruction (MPR), segmentation, 4D Flow MRI, cardiac CT/MRI, and 2D viewing. It pairs a headless C++23 rendering server (`server/`, Crow `v1.3.5` REST + WebSocket v2 over standalone Asio `asio-1-30-2`) with a browser-based React `18.3.1` / TypeScript `5.9.3` / Vite `8.4.2` web client (`client/`).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/diagrams/architecture-layers-dark.svg">
@@ -34,7 +34,7 @@
 |-----------|------------|-----------------|
 | **Backend** | C++23 + CMake | AppleClang 15+, GCC 13+, MSVC 2022+; CMake 3.20+ |
 | **Server API** | Crow + standalone Asio | Crow `v1.3.5` + `asio-1-30-2` (REST + WebSocket v2) |
-| **Web Client** | React + TypeScript + Vite | React `18.3.1`, TypeScript `5.5.3`, Vite `8.4.2` (`client/`) |
+| **Web Client** | React + TypeScript + Vite | React `18.3.1`, TypeScript `5.9.3`, Vite `8.4.2` (`client/`) |
 | **Imaging & Rendering** | ITK 5.4+, VTK 9.3+, GDCM | Offscreen GPU/CPU rendering & DICOM I/O |
 | **DICOM Network** | [pacs_system](https://github.com/kcenon/pacs_system) | kcenon ecosystem (Tier 5) |
 | **Security & Storage** | OpenSSL 3.x (`3.4.1`), ZLIB, jwt-cpp | Optional: libcurl (JWKS), hiredis (Redis), libpq (PostgreSQL), libldap |
@@ -97,13 +97,13 @@ cmake --build ../pacs_system/build --config Release --parallel
 
 ### Web Client (`/client`)
 
-Requires Node.js 20+ and npm:
+Use npm and a Node.js version supported by the locked Vite release (`^20.19.0 || >=22.12.0`).
 
 ```bash
 cd client
-npm install
+npm ci --ignore-scripts
 npm run dev        # Start Vite dev server (proxies API/WS to the C++ backend)
-npm run typecheck  # TypeScript type checking
+npm run typecheck  # Check the app and Vite configuration
 npm run build      # Production bundle (dist/)
 ```
 
@@ -145,7 +145,7 @@ dicom_viewer/
 │   └── services/                   # Render, seg, meas, PACS, flow, cardiac, auth, store, config
 ├── src/                            # Core + 13 static service libraries (14 static libs total)
 ├── server/                         # Headless C++ REST/WebSocket server (main.cpp + 12 api/*.cpp)
-├── client/                         # React 18.3.1 + TypeScript 5.5.3 + Vite 8.4.2 web frontend
+├── client/                         # React 18.3.1 + TypeScript 5.9.3 + Vite 8.4.2 web frontend
 ├── tests/ / fuzz/ / benchmarks/    # Unit, integration, libFuzzer, and benchmark suites
 ├── docs/                           # Architecture, PRD, SRS, SDS, checklists, reference, SSOT index
 └── LICENSE                         # BSD 3-Clause License
