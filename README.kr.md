@@ -11,7 +11,7 @@
 
 ## 개요
 
-**DICOM Viewer**는 영상의학과 전문의와 의료 영상 연구자를 위한 의료 영상 뷰어입니다. CT/MRI 3D 볼륨 렌더링, MPR(Multi-Planar Reconstruction), 세그멘테이션, 4D Flow MRI, 심장 CT/MRI 및 2D 뷰잉을 지원하며, 헤드리스 C++23 렌더링 서버(`server/`, Crow `v1.3.5` REST + WebSocket v2 over standalone Asio `asio-1-30-2`)와 브라우저 기반 React `18.3.1` / TypeScript `5.5.3` / Vite `8.4.2` 웹 클라이언트(`client/`)로 구성됩니다.
+**DICOM Viewer**는 영상의학과 전문의와 의료 영상 연구자를 위한 의료 영상 뷰어입니다. CT/MRI 3D 볼륨 렌더링, MPR(Multi-Planar Reconstruction), 세그멘테이션, 4D Flow MRI, 심장 CT/MRI 및 2D 뷰잉을 지원하며, 헤드리스 C++23 렌더링 서버(`server/`, Crow `v1.3.5` REST + WebSocket v2 over standalone Asio `asio-1-30-2`)와 브라우저 기반 React `18.3.1` / TypeScript `5.9.3` / Vite `8.4.2` 웹 클라이언트(`client/`)로 구성됩니다.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/diagrams/architecture-layers-dark.svg">
@@ -34,7 +34,7 @@
 |-----------|------|-------------|
 | **백엔드** | C++23 + CMake | AppleClang 15+, GCC 13+, MSVC 2022+; CMake 3.20+ |
 | **서버 API** | Crow + standalone Asio | Crow `v1.3.5` + `asio-1-30-2` (REST + WebSocket v2) |
-| **웹 클라이언트** | React + TypeScript + Vite | React `18.3.1`, TypeScript `5.5.3`, Vite `8.4.2` (`client/`) |
+| **웹 클라이언트** | React + TypeScript + Vite | React `18.3.1`, TypeScript `5.9.3`, Vite `8.4.2` (`client/`) |
 | **영상 처리 / 렌더링** | ITK 5.4+, VTK 9.3+, GDCM | 오프스크린 GPU/CPU 렌더링 및 DICOM I/O |
 | **DICOM 네트워크** | [pacs_system](https://github.com/kcenon/pacs_system) | kcenon 에코시스템 (Tier 5) |
 | **보안 및 저장소** | OpenSSL 3.x (`3.4.1`), ZLIB, jwt-cpp | 선택: libcurl (JWKS), hiredis (Redis), libpq (PostgreSQL), libldap |
@@ -97,13 +97,13 @@ cmake --build ../pacs_system/build --config Release --parallel
 
 ### 웹 클라이언트 (`/client`)
 
-Node.js 20+ 및 npm이 필요합니다:
+npm과 잠금 파일의 Vite가 지원하는 Node.js 버전(`^20.19.0 || >=22.12.0`)을 사용합니다.
 
 ```bash
 cd client
-npm install
+npm ci --ignore-scripts
 npm run dev        # Vite 개발 서버 실행 (C++ 백엔드로 API/WS 프록시)
-npm run typecheck  # TypeScript 타입 검사
+npm run typecheck  # 앱과 Vite 설정의 타입 검사
 npm run build      # 프로덕션 번들 빌드 (dist/)
 ```
 
@@ -145,7 +145,7 @@ dicom_viewer/
 │   └── services/                   # 렌더링, 세그멘테이션, 측정, PACS, Flow, 심장, 인증, 저장소, 설정
 ├── src/                            # 코어 + 13개 정적 서비스 라이브러리 (총 14개 정적 라이브러리)
 ├── server/                         # 헤드리스 C++ REST/WebSocket 서버 (main.cpp + 12개 api/*.cpp)
-├── client/                         # React 18.3.1 + TypeScript 5.5.3 + Vite 8.4.2 웹 프론트엔드
+├── client/                         # React 18.3.1 + TypeScript 5.9.3 + Vite 8.4.2 웹 프론트엔드
 ├── tests/ / fuzz/ / benchmarks/    # 유닛, 통합, libFuzzer 및 벤치마크 스위트
 ├── docs/                           # 아키텍처, PRD, SRS, SDS, 체크리스트, 참조 문서, SSOT 색인
 └── LICENSE                         # BSD 3-Clause 라이선스

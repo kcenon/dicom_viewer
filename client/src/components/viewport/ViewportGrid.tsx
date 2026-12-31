@@ -38,25 +38,28 @@ export function ViewportGrid() {
         boxSizing: 'border-box',
       }}
     >
-      {channels.map((ch) => (
-        <div
-          key={ch.channelId}
-          style={{ position: 'relative', minWidth: 0, minHeight: 0 }}
-        >
-          <RemoteViewport
-            channelId={ch.channelId}
-            isActive={ch.viewportIndex === activeViewportIndex}
-            onClick={() => setActiveViewport(ch.viewportIndex)}
-          />
-          {frameResolutions[ch.channelId] && (
-            <MeasurementOverlay
+      {channels.map((ch) => {
+        const resolution = frameResolutions[ch.channelId]
+        return (
+          <div
+            key={ch.channelId}
+            style={{ position: 'relative', minWidth: 0, minHeight: 0 }}
+          >
+            <RemoteViewport
               channelId={ch.channelId}
-              width={frameResolutions[ch.channelId].width}
-              height={frameResolutions[ch.channelId].height}
+              isActive={ch.viewportIndex === activeViewportIndex}
+              onClick={() => setActiveViewport(ch.viewportIndex)}
             />
-          )}
-        </div>
-      ))}
+            {resolution && (
+              <MeasurementOverlay
+                channelId={ch.channelId}
+                width={resolution.width}
+                height={resolution.height}
+              />
+            )}
+          </div>
+        )
+      })}
     </div>
   )
 }
